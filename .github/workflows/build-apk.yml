@@ -1,0 +1,155 @@
+name: Build Islamic APK (Eslam)
+
+# يبني تطبيق أندرويد (APK) قابلاً للتثبيت عند كل رفع إلى المستودع،
+# وينشره ضمن GitHub Release عند إنشاء وسم نسخة مثل v1.0.0
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Setup Android SDK (API 35)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Version
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare signing keystore (optional)
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/eslam.keystore"
+            {
+              echo "KEYSTORE_PATH=$RUNNER_TEMP/eslam.keystore"
+              echo "KEY_ALIAS=$KEY_ALIAS"
+              echo "KEY_STORE_PASSWORD=$KEY_STORE_PASSWORD"
+              echo "KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "has=true" >> "$GITHUB_OUTPUT"
+            echo "Signing keystore found — signed release will be built."
+          else
+            echo "has=false" >> "$GITHUB_OUTPUT"
+            echo "No signing keystore in repo secrets — only the installable debug APK will be built."
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app (Vite)
+        run: npm run build
+
+      - name: Sync Capacitor (Android)
+        run: npx cap sync android
+
+      - name: Build debug APK (installable)
+        working-directory: android
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Prepare debug APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk "Eslam-v${{ steps.ver.outputs.version }}-debug.apk"
+          ls -lh Eslam-*.apk
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eslam-v${{ steps.ver.outputs.version }}-debug-APK
+          path: Eslam-v${{ steps.ver.outputs.version }}-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build signed release APK (only with keystore secret)
+        if: steps.keystore.outputs.has == 'true'
+        working-directory: android
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Prepare & upload signed release APK
+        if: steps.keystore.outputs.has == 'true'
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "Eslam-v${{ steps.ver.outputs.version }}.apk"
+          ls -lh Eslam-*.apk
+
+      - name: Upload signed release APK artifact
+        if: steps.keystore.outputs.has == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eslam-v${{ steps.ver.outputs.version }}-release-APK-signed
+          path: Eslam-v${{ steps.ver.outputs.version }}.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release (on version tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: إسلام — Eslam ${{ github.ref_name }}
+          body: |
+            ## تطبيق إسلام (Eslam) ${{ github.ref_name }}
+
+            تطبيق أندرويد إسلامي متكامل يعمل دون اتصال: القرآن الكريم كاملاً،
+            مواقيت الصلاة، الأذكار، المسبحة الإلكترونية، بوصلة القبلة، أسماء الله الحسنى والأحاديث والأدعية.
+
+            ### التثبيت
+            1. حمّل ملف APK المرفق بهذا الإصدار (أو من Artifacts تشغيلات البناء).
+            2. على هاتفك فعّل «تثبيت التطبيقات من مصادر غير معروفة» إن طُلب منك ذلك.
+            3. افتح الملف وثبّته. تقبّل الله منكم.
+
+            ملاحظة: نسخة Debug المرفقة موقّعة بمفتاح تجريبي وهي صالحة للتثبيت والاستخدام الكامل.
+          files: |
+            Eslam-v${{ steps.ver.outputs.version }}-debug.apk
+            Eslam-v${{ steps.ver.outputs.version }}.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+
+      - name: Summary
+        run: |
+          {
+            echo "## 📱 APK جاهز"
+            echo ""
+            echo "حمّل **Eslam-v${{ steps.ver.outputs.version }}-debug.apk** من Artifacts هذا التشغيل ثم ثبّته على هاتفك."
+            if [ "${{ steps.keystore.outputs.has }}" = "true" ]; then
+              echo "كما بُنيت نسخة رسمية موقّعة: **Eslam-v${{ steps.ver.outputs.version }}.apk**"
+            else
+              echo "لتوقيع نسخة رسمية دائمة، أضف أسرار المستودع: \`KEYSTORE_BASE64\`, \`KEY_ALIAS\`, \`KEY_STORE_PASSWORD\`, \`KEY_PASSWORD\` (انظر README)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
