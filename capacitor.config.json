@@ -1,0 +1,12 @@
+{
+  "appId": "com.eslam.app",
+  "appName": "إسلام",
+  "webDir": "dist",
+  "backgroundColor": "#0b3d2e",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
