@@ -46,4 +46,6 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- إشعارات الصلاة في وقتها بدقة (يُمنح من إعدادات النظام عند الحاجة) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- المنبهات الدقيقة تُمنح تلقائياً عند التصريح بها (أندرويد 13+) لتصل التنبيهات في وقتها حتى والتطبيق مغلق -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 </manifest>
