@@ -56,7 +56,7 @@
 ### المتطلبات
 
 - Node.js 20 فأعلى
-- JDK 17
+- JDK 21 (مطلوب لإصدارات Capacitor الحالية)
 - Android SDK (API 35) — عبر Android Studio أو `sdkmanager "platforms;android-35" "build-tools;35.0.0"`
 
 ### الأوامر
@@ -79,7 +79,7 @@ cd android && ./gradlew assembleDebug   # بناء APK تجريبي قابل ل�
 الملف [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) يقوم عند كل `push`
 (أو عند الضغط على **Run workflow** يدوياً) بـ:
 
-1. تثبيت Node وJava 17 وAndroid SDK 35.
+1. تثبيت Node وJava 21 وAndroid SDK 35.
 2. `npm ci` ثم بناء الويب ثم `cap sync android`.
 3. بناء **`assembleDebug`** ورفع APK كـ **Artifact** باسم `Eslam-v<version>-debug-APK`.
 4. عند دفع وسم يبدأ بـ `v` (مثل `v1.0.0`) يُنشر **GitHub Release** مرفقاً بالـAPK.
