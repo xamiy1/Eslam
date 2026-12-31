@@ -135,5 +135,27 @@ export const PrayerService = (() => {
     return `${p(h)}:${p(m)}:${p(sec)}`;
   }
 
-  return { MAKKAH, PRAYER_KEYS, PRAYER_NAMES, deviceTz, getTimes, getNextPrayerInfo, fmtTime, qiblaBearing, calcQibla, hijriDate, gregorianDate, countdownText };
+  /* الأيام المتبقية على أول رمضان قادم (بحث خطي بتقويم أم القرى عبر Intl) */
+  let ramadanCache = null;
+  function daysUntilRamadan(fromDate) {
+    const start = fromDate ? new Date(fromDate) : new Date();
+    const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const cacheKey = startDay.getTime();
+    if (ramadanCache && ramadanCache.key === cacheKey) return ramadanCache.value;
+    let result = null;
+    try {
+      const fmt = new Intl.DateTimeFormat('en-u-ca-islamic', { day: 'numeric', month: 'numeric', year: 'numeric' });
+      const cur = new Date(startDay);
+      for (let i = 0; i < 380; i++) {
+        const parts = fmt.formatToParts(cur);
+        const get = (type) => +(parts.find((x) => x.type === type)?.value);
+        if (get('month') === 9 && get('day') === 1) { result = { days: i, date: new Date(cur), hijriYear: get('year') }; break; }
+        cur.setDate(cur.getDate() + 1);
+      }
+    } catch (e) { result = null; }
+    ramadanCache = { key: cacheKey, value: result };
+    return result;
+  }
+
+  return { MAKKAH, PRAYER_KEYS, PRAYER_NAMES, deviceTz, getTimes, getNextPrayerInfo, fmtTime, qiblaBearing, calcQibla, hijriDate, gregorianDate, countdownText, daysUntilRamadan };
 })();

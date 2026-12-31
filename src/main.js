@@ -1,9 +1,10 @@
 import './style.css';
-import { ADHKAR, TASBEEH, HADITHS, DUAS, NAMES, CITIES, METHODS } from './data.js';
+import { ADHKAR, TASBEEH, HADITHS, DUAS, NAMES, CITIES, METHODS, RECITERS, TAFSIR_EDITIONS, CURRENCIES, PALETTES } from './data.js';
 import { PrayerService } from './prayer.js';
 import { Quran } from './quran.js';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { SplashScreen } from '@capacitor/splash-screen';
 
 /* ================= أدوات ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -58,6 +59,73 @@ function beep(freq = 880, dur = 0.18, delay = 0) {
 }
 function adhanAlert() { beep(660, 0.35, 0); beep(880, 0.5, 0.35); }
 
+/* لحن أذان حجازي مركّب (طبقة عالية) — لشاشة البداية وتنبيه الصلاة المدمج */
+const ADHAN_NOTES = [[0,1],[0,1],[0,1],[1,2],[0,1.5],[-1,0.5],[0,2],[null,0.5],[0,1],[0,1],[0,1],[1,2],[0,1.5],[-1,0.5],[0,2.5]];
+let activeToneNodes = [];
+function stopTone() {
+  activeToneNodes.forEach((o) => { try { o.stop(); } catch (e) {} });
+  activeToneNodes = [];
+}
+function playAdhanMelody(maxMs = 9000) {
+  if (!audioCtx) return;
+  try {
+    stopTone();
+    const base = 587.33, beat = 0.42;
+    const master = audioCtx.createGain(); master.gain.value = 0.42;
+    const filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 2600;
+    master.connect(filter); filter.connect(audioCtx.destination);
+    let t0 = audioCtx.currentTime + 0.03;
+    const start = t0;
+    for (const [semi, beats] of ADHAN_NOTES) {
+      const dur = beats * beat;
+      if ((t0 - start) * 1000 > maxMs) break;
+      if (semi !== null) {
+        const f = base * Math.pow(2, semi / 12);
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.85, t0 + 0.07);
+        g.gain.setValueAtTime(0.85, t0 + Math.max(0.07, dur - 0.12));
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        const o1 = audioCtx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = f;
+        const o2 = audioCtx.createOscillator(); o2.type = 'sine'; o2.frequency.value = f * 2;
+        const g2 = audioCtx.createGain(); g2.gain.value = 0.35;
+        o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(master);
+        o1.start(t0); o2.start(t0); o1.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05);
+        activeToneNodes.push(o1, o2);
+      }
+      t0 += dur;
+    }
+  } catch (e) {}
+}
+
+/* الصوت المخصص من الجهاز — يُحفظ في مفتاح منفصل حتى لا يعيق حفظ باقي الحالة */
+function saveCustomSound(dataUrl, name) {
+  try {
+    if (dataUrl) { localStorage.setItem('eslam-custom-sound', dataUrl); localStorage.setItem('eslam-custom-sound-name', name || 'صوت مخصص'); }
+    else { localStorage.removeItem('eslam-custom-sound'); localStorage.removeItem('eslam-custom-sound-name'); }
+    return true;
+  } catch (e) { return false; }
+}
+function getCustomSound() { try { return localStorage.getItem('eslam-custom-sound') || ''; } catch (e) { return ''; } }
+function getCustomSoundName() { try { return localStorage.getItem('eslam-custom-sound-name') || ''; } catch (e) { return ''; } }
+
+function playSoundByChoice(choice) {
+  initAudio();
+  if (choice === 'custom') {
+    const url = getCustomSound();
+    if (url) {
+      try {
+        const a = new Audio(url); a.volume = 0.95;
+        const pr = a.play();
+        if (pr) pr.catch(() => adhanAlert());
+        return;
+      } catch (e) {}
+    }
+  }
+  if (choice === 'built') { playAdhanMelody(11000); return; }
+  adhanAlert();
+}
+
 /* ================= الحالة ================= */
 const STORAGE_KEY = 'eslam-state-v1';
 const defaults = {
@@ -71,9 +139,27 @@ const defaults = {
   lastRead: null, // {s,a}
   adhkarCat: (() => { const h = new Date().getHours(); return (h >= 12 && h < 24) ? 'evening' : 'morning'; })(),
   adhkarProgress: {},
-  tasbeeh: { dhikrIdx: 0, count: 0, target: 100, total: 0, totalDate: '', rounds: 0 },
+  tasbeeh: { dhikrIdx: 0, count: 0, target: 100, total: 0, totalToday: 0, totalDate: '', rounds: 0, roundsToday: 0 },
   notifEnabled: false,
   notifIds: [],
+  palette: 'emerald',
+  pattern: 'stars',
+  themeMode: null, // 'dark' | 'light' | 'auto' — يُشتق من theme القديم عند عدم وجوده
+  reciter: 'ar.alafasy',
+  showTranslation: false,
+  prayerSound: 'default', // 'default' | 'built' | 'custom'
+  prayerReminders: {
+    fajr: { on: true, mins: 10 }, dhuhr: { on: true, mins: 10 },
+    asr: { on: true, mins: 10 }, maghrib: { on: true, mins: 5 }, isha: { on: true, mins: 10 },
+  },
+  alarmsCustom: [],
+  alarmSeq: 1,
+  zakat: {
+    currency: 'EUR', nisab: 'gold', goldPrice: '', silverPrice: '', hawl: true,
+    cash: '', stocks: '', goldGrams: '', goldValue: '', silverGrams: '', silverValue: '',
+    trade: '', receivables: '', estate: '', debts: '',
+    agWeight: '', agPrice: '', agRate: '10', lvSheep: '', lvCattle: '', lvCamels: '',
+  },
 };
 let state;
 try {
@@ -81,8 +167,36 @@ try {
   state.tasbeeh = { ...defaults.tasbeeh, ...(state.tasbeeh || {}) };
   state.adhkarProgress = state.adhkarProgress || {};
   state.bookmarks = Array.isArray(state.bookmarks) ? state.bookmarks : [];
+  state.prayerReminders = { ...defaults.prayerReminders, ...(state.prayerReminders || {}) };
+  for (const k of Object.keys(defaults.prayerReminders)) {
+    state.prayerReminders[k] = { ...defaults.prayerReminders[k], ...(state.prayerReminders[k] || {}) };
+  }
+  state.zakat = { ...defaults.zakat, ...(state.zakat || {}) };
+  state.alarmsCustom = Array.isArray(state.alarmsCustom) ? state.alarmsCustom : [];
+  if (!state.themeMode) state.themeMode = state.theme || 'dark';
+  if (!PALETTES.some((x) => x.id === state.palette)) state.palette = 'emerald';
+  if (!RECITERS.some((x) => x.id === state.reciter)) state.reciter = 'ar.alafasy';
 } catch (e) { state = { ...defaults }; }
 function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+
+/* حفظ مضمون عند إخفاء التطبيق أو إغلاقه — حتى لا يضيع عدّ الاستغفار والأذكار */
+function bindPersistenceFlush() {
+  window.addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+}
+
+/* تصفير إحصائية «اليوم» فقط عند تغيّر التاريخ — العدّاد الحالي والجولات الكلية محفوظان دائماً */
+function rollTasbeehDay() {
+  const t = state.tasbeeh;
+  const today = String(daySeed());
+  if (t.totalDate !== today) { t.totalToday = 0; t.roundsToday = 0; t.totalDate = today; }
+  if (typeof t.totalToday !== 'number') t.totalToday = t.total || 0;
+  if (typeof t.roundsToday !== 'number') t.roundsToday = 0;
+}
+function bumpTasbeehTotal() {
+  rollTasbeehDay();
+  state.tasbeeh.total++; state.tasbeeh.totalToday++;
+}
 
 const isBookmarked = (s, a) => state.bookmarks.some((b) => b.s === s && b.a === a);
 function toggleBookmark(s, a) {
@@ -122,6 +236,7 @@ function refreshPrayer(schedule = true) {
   renderHomePrayer(c);
   renderPrayerView(c);
   updateQiblaTexts(c);
+  renderReminderSummary();
   if (schedule) syncNotifications();
   return prayerInfo;
 }
@@ -166,7 +281,7 @@ function tick() {
       const key = prayerInfo.next.key + '@' + prayerInfo.next.date.getTime();
       if (alertedFor !== key) {
         alertedFor = key;
-        adhanAlert();
+        playSoundByChoice(state.prayerSound);
         vibrate([150, 80, 150]);
         toast(`حان الآن وقت صلاة ${prayerInfo.next.name} — تقبل الله`);
         setTimeout(() => refreshPrayer(true), 1500);
@@ -180,19 +295,46 @@ function tick() {
       $('#hijri-date').textContent = PrayerService.hijriDate();
       $('#greg-date').textContent = PrayerService.gregorianDate(c.tz);
     }
-    // تصفير عدّاد السبحة اليومي
-    const today = String(daySeed());
-    if (state.tasbeeh.totalDate !== today) { state.tasbeeh.total = 0; state.tasbeeh.rounds = 0; state.tasbeeh.totalDate = today; save(); renderTasbeeh(); }
+    // تصفير إحصائية اليوم فقط (العدّاد الحالي والجولات الكلية لا يُمسان)
+    const beforeToday = state.tasbeeh.totalToday;
+    rollTasbeehDay();
+    if (state.tasbeeh.totalToday !== beforeToday) { save(); renderTasbeeh(); }
+    checkForegroundReminders();
+    renderRamadanChip();
   }
 }
 
 /* ================= إشعارات الصلاة (أندرويد) ================= */
+const PRAYER_REMINDER_KEYS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+
+async function ensurePrayerChannels() {
+  try {
+    await LocalNotifications.createChannel({
+      id: 'prayer-adhan', name: 'تنبيهات الصلاة — الأذان',
+      description: 'تنبيهات مواقيت الصلاة بنغمة الأذان المدمجة',
+      sound: 'adhan_tone.wav', importance: 4,
+    });
+  } catch (e) {}
+}
+function notifChannelFor(soundChoice) {
+  // 'default' بلا قناة مخصصة = صوت النظام الافتراضي من قناة الإضافة الافتراضية
+  return (soundChoice === 'built' || soundChoice === 'custom') ? 'prayer-adhan' : undefined;
+}
+function nextAlarmDate(al) {
+  const parts = String(al.time || '').split(':').map(Number);
+  if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return null;
+  const now = new Date();
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parts[0], parts[1], 0);
+  if (at <= now) at.setDate(at.getDate() + 1);
+  return at;
+}
+
 async function syncNotifications() {
   if (!Capacitor.isNativePlatform()) return;
   const ids = state.notifIds || [];
   try {
-    if (!state.notifEnabled) {
-      if (ids.length) await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) });
+    if (!state.notifEnabled && !(state.alarmsCustom || []).some((a) => a.enabled)) {
+      if (ids.length) { try { await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) }); } catch (e) {} }
       state.notifIds = []; save();
       return;
     }
@@ -200,60 +342,129 @@ async function syncNotifications() {
     if (!perm || perm.display !== 'granted') {
       toast('لم يتم منح إذن الإشعارات — فعّله من إعدادات التطبيق');
       state.notifEnabled = false; save(); syncNotifToggles();
-      return;
     }
     if (ids.length) { try { await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) }); } catch (e) {} }
-    const c = currentCity();
-    if (c.lat == null) return;
-    const now = new Date();
+    await ensurePrayerChannels();
     const items = [];
     let id = 3000;
-    for (let d = 0; d < 3; d++) {
-      const date = PrayerService.todayInTz(c.tz);
-      date.setDate(date.getDate() + d);
-      const { times } = PrayerService.getTimes(c.lat, c.lng, c.tz, state.methodId, state.madhab, date);
-      for (const k of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
-        const t = times[k];
-        if (t && t > now) {
+    const pc = currentCity();
+    if (state.notifEnabled && pc.lat != null) {
+      const now = new Date();
+      for (let d = 0; d < 3; d++) {
+        const date = PrayerService.todayInTz(pc.tz);
+        date.setDate(date.getDate() + d);
+        const { times } = PrayerService.getTimes(pc.lat, pc.lng, pc.tz, state.methodId, state.madhab, date);
+        for (const k of PRAYER_REMINDER_KEYS) {
+          const rem = state.prayerReminders[k];
+          if (!rem || !rem.on || !times[k]) continue;
+          const at = new Date(times[k].getTime() - (rem.mins || 0) * 60000);
+          if (at <= now) continue;
           items.push({
             id: id++,
-            title: `حان الآن وقت صلاة ${PrayerService.PRAYER_NAMES[k]}`,
-            body: `${PrayerService.PRAYER_NAMES[k]} • ${PrayerService.fmtTime(t, c.tz)} — ${c.name}`,
-            schedule: { at: t, allowWhileIdle: true },
+            title: rem.mins > 0 ? `تذكير: صلاة ${PrayerService.PRAYER_NAMES[k]} بعد ${rem.mins} دقيقة` : `حان الآن وقت صلاة ${PrayerService.PRAYER_NAMES[k]}`,
+            body: `${PrayerService.PRAYER_NAMES[k]} • ${PrayerService.fmtTime(times[k], pc.tz)} — ${pc.name}`,
+            channelId: notifChannelFor(state.prayerSound),
+            schedule: { at, allowWhileIdle: true },
           });
         }
       }
     }
+    for (const al of (state.alarmsCustom || [])) {
+      if (!al.enabled) continue;
+      const at = nextAlarmDate(al);
+      if (!at) continue;
+      items.push({
+        id: 9000 + al.id,
+        title: al.label || 'منبّه',
+        body: 'حان وقت المنبّه',
+        channelId: notifChannelFor(al.sound),
+        schedule: { at, allowWhileIdle: true },
+      });
+    }
     if (items.length) {
       try { await LocalNotifications.schedule({ notifications: items }); }
       catch (e) {
-        // احتياطي دون المنبه الدقيق إن رفض النظام إذن المنبهات
         items.forEach((i) => { i.schedule.allowWhileIdle = false; });
         await LocalNotifications.schedule({ notifications: items });
       }
-      state.notifIds = items.map((i) => i.id); save();
     }
+    state.notifIds = items.map((i) => i.id); save();
   } catch (e) { console.warn('LocalNotifications:', e); }
 }
 
+/* فحص التذكيرات والمنبهات أثناء فتح التطبيق (صوت مخصص من الجهاز يعمل هنا) */
+let lastRemindKey = '';
+let lastAlarmKey = '';
+function checkForegroundReminders() {
+  const now = new Date();
+  try {
+    if (state.notifEnabled) {
+      const c = currentCity();
+      if (c.lat != null) {
+        const { times } = PrayerService.getTimes(c.lat, c.lng, c.tz, state.methodId, state.madhab);
+        for (const k of PRAYER_REMINDER_KEYS) {
+          const rem = state.prayerReminders[k];
+          if (!rem || !rem.on || !times[k]) continue;
+          const at = new Date(times[k].getTime() - (rem.mins || 0) * 60000);
+          const key = 'rem:' + k + '@' + at.getTime();
+          if (now >= at && now.getTime() - at.getTime() < 60000 && lastRemindKey !== key) {
+            lastRemindKey = key;
+            playSoundByChoice(state.prayerSound);
+            vibrate([120, 60, 120]);
+            toast(rem.mins > 0 ? `تذكير: صلاة ${PrayerService.PRAYER_NAMES[k]} بعد ${rem.mins} دقيقة` : `حان الآن وقت صلاة ${PrayerService.PRAYER_NAMES[k]}`);
+          }
+        }
+      }
+    }
+    const hh = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    for (const al of (state.alarmsCustom || [])) {
+      if (!al.enabled || al.time !== hh) continue;
+      const key = 'al:' + al.id + '@' + now.toDateString();
+      if (lastAlarmKey !== key) {
+        lastAlarmKey = key;
+        playSoundByChoice(al.sound);
+        vibrate([150, 70, 150]);
+        toast(al.label || 'حان وقت المنبّه');
+      }
+    }
+  } catch (e) {}
+}
+
 function syncNotifToggles() {
-  ['#notif-toggle', '#notif-toggle-2'].forEach((sel) => { const el = $(sel); if (el) el.checked = !!state.notifEnabled; });
+  ['#notif-toggle'].forEach((sel) => { const el = $(sel); if (el) el.checked = !!state.notifEnabled; });
 }
 
 /* ================= التنقل بين الشاشات ================= */
-const VIEWS = ['home', 'quran', 'prayer', 'adhkar', 'tasbeeh', 'more', 'qibla', 'names', 'hadith'];
-const NAV_MAP = { qibla: 'more', names: 'more', hadith: 'more' };
+const VIEWS = ['home', 'quran', 'prayer', 'adhkar', 'tasbeeh', 'zakat', 'qibla', 'names', 'hadith', 'settings'];
+
+/* الدرج الجانبي المنزلق بسلاسة */
+function openDrawer() {
+  const d = $('#drawer'), o = $('#drawer-overlay');
+  if (!d || !o) return;
+  d.classList.add('open');
+  o.hidden = false;
+  requestAnimationFrame(() => o.classList.add('show'));
+}
+function closeDrawer() {
+  const d = $('#drawer'), o = $('#drawer-overlay');
+  if (!d || !o) return;
+  d.classList.remove('open');
+  o.classList.remove('show');
+  setTimeout(() => { o.hidden = true; }, 380);
+}
 let quranReady = false;
 
 function showView(name) {
   if (!VIEWS.includes(name)) name = 'home';
-  VIEWS.forEach((v) => $('#view-' + v).classList.toggle('active', v === name));
-  const navKey = NAV_MAP[name] || name;
-  $$('#bottom-nav button').forEach((b) => b.classList.toggle('active', b.dataset.nav === navKey));
+  VIEWS.forEach((v) => { const el = $('#view-' + v); if (el) el.classList.toggle('active', v === name); });
+  $$('#drawer-nav button').forEach((b) => b.classList.toggle('active', b.dataset.nav === name));
+  closeDrawer();
   window.scrollTo({ top: 0 });
   if (name === 'quran' && !quranReady) { quranReady = true; renderSurahList(); }
   if (name === 'qibla') initCompass();
   if (name === 'adhkar') renderAdhkar();
+  if (name === 'zakat') renderZakatControls();
+  if (name === 'settings') renderSettingsDynamic();
 }
 
 /* ================= بلاطات الأقسام ================= */
@@ -265,17 +476,19 @@ const ICONS = {
   qibla: '<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5 13.2 13.2 8.5 15.5 10.8 10.8z"/></svg>',
   names: '<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2l2.2 4.8L19.2 5l-1.8 5L22 12l-4.6 2 1.8 5-5-1.8L12 22l-2.2-4.8L4.8 19l1.8-5L2 12l4.6-2L4.8 5l5 1.8z"/></svg>',
   hadith: '<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg>',
+  zakat: '<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/></svg>',
   duas: '<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21v-8.5M8 12.5 6.2 9.8c-.7-1 .8-2 1.7-1.2L8 9.5V4.8a1.4 1.4 0 0 1 2.8 0V9V3.6a1.4 1.4 0 0 1 2.8 0V9V4.4a1.4 1.4 0 0 1 2.8 0V11c0 4.5-2.6 10-8.4 10z"/></svg>',
 };
 const TILES_HOME = [
   ['quran', 'القرآن الكريم'], ['prayer', 'الصلاة'], ['adhkar', 'الأذكار'], ['tasbeeh', 'السبحة'],
-  ['qibla', 'القبلة'], ['names', 'أسماء الله'], ['hadith', 'أحاديث', 'hadith'], ['hadith', 'أدعية', 'duas'],
+  ['zakat', 'حاسبة الزكاة'], ['qibla', 'القبلة'], ['names', 'أسماء الله'], ['hadith', 'أحاديث', 'hadith'], ['hadith', 'أدعية', 'duas'],
 ];
 const TILES_MORE = [
   ['qibla', 'بوصلة القبلة'], ['names', 'أسماء الله الحسنى'], ['hadith', 'الأحاديث', 'hadith'], ['hadith', 'الأدعية المأثورة', 'duas'],
 ];
 
 function renderTiles(el, tiles) {
+  if (!el) return;
   el.innerHTML = tiles.map(([view, label, sub]) =>
     `<button class="tile" data-nav="${view}" ${sub ? `data-subtab="${sub}"` : ''}>${ICONS[view === 'hadith' && sub === 'duas' ? 'duas' : view]}<span>${esc(label)}</span></button>`).join('');
 }
@@ -417,16 +630,24 @@ async function openReader(surahId, focusAyah = 1) {
   if (s.id === 9) { bis.hidden = true; } else { bis.hidden = false; bis.textContent = Quran.BISMILLAH; }
 
   const start = s.id === 1 ? 1 : 0; // البسملة هي الآية الأولى في الفاتحة وتظهر في الترويسة
+  const trans = state.showTranslation ? await Quran.loadTranslation() : null;
+  const tb = $('#reader-translate-btn');
+  if (tb) tb.classList.toggle('active-sel', !!state.showTranslation);
+  disableSelectMode(true);
   $('#reader-text').innerHTML = s.ayas.map((a, i) => {
     if (i < start) return '';
     const n = i + 1;
     const cls = ['ayah', isBookmarked(s.id, n) ? 'bookmarked' : ''].join(' ');
-    return `<span class="${cls}" data-ayah="${n}" data-surah="${s.id}">${esc(a)}<span class="ayah-num">${n}</span></span> `;
+    const arabic = `<span class="${cls}" data-ayah="${n}" data-surah="${s.id}">${esc(a)}<span class="ayah-num">${n}</span></span>`;
+    if (trans && trans.surahs && trans.surahs[s.id - 1]) {
+      return `<span class="ayah-block">${arabic}<span class="translation-en">${esc(Quran.translationAyah(s.id, n))}</span></span>`;
+    }
+    return arabic + ' ';
   }).join('');
   $('#reader-end').textContent = '﴿صدق الله العظيم﴾';
   $('#reader-prev').disabled = s.id <= 1;
   $('#reader-next').disabled = s.id >= 114;
-  $('#reader-next-2').style.display = s.id >= 114 ? 'none' : '';
+  const rn2 = $('#reader-next-2'); if (rn2) rn2.style.display = s.id >= 114 ? 'none' : '';
   hideAyahActions();
   applyFontSize();
   updateReaderBookmarkBtn();
@@ -451,6 +672,8 @@ async function openReader(surahId, focusAyah = 1) {
 }
 
 function closeReader() {
+  stopAudio();
+  disableSelectMode(true);
   $('#reader').hidden = true;
   document.body.style.overflow = '';
   renderResume();
@@ -521,7 +744,8 @@ function renderTasbeeh() {
   $('#tasbeeh-dhikr').textContent = TASBEEH[t.dhikrIdx] || TASBEEH[0];
   $('#tasbeeh-count').textContent = t.count;
   $('#tasbeeh-target-label').textContent = t.target > 0 ? `من ${t.target}` : 'بلا هدف';
-  $('#tasbeeh-total').textContent = t.total;
+  rollTasbeehDay();
+  $('#tasbeeh-total').textContent = t.totalToday;
   $('#tasbeeh-rounds').textContent = t.rounds;
   const C = 2 * Math.PI * 88;
   const ring = $('#tasbeeh-ring-fg');
@@ -532,12 +756,11 @@ function renderTasbeeh() {
 
 function tasbeehTap() {
   const t = state.tasbeeh;
-  const today = String(daySeed());
-  if (t.totalDate !== today) { t.total = 0; t.rounds = 0; t.totalDate = today; }
-  t.count++; t.total++;
+  rollTasbeehDay();
+  t.count++; t.total++; t.totalToday++;
   beep(520, 0.05);
   if (t.target > 0 && t.count >= t.target) {
-    t.rounds++;
+    t.rounds++; t.roundsToday++;
     vibrate([90, 60, 90]);
     adhanAlert();
     toast(`أتممت ${t.target} مرة من «${TASBEEH[t.dhikrIdx]}» — تقبل الله`);
@@ -672,6 +895,7 @@ function openSheet(html) {
   $('#sheet-backdrop').hidden = false;
 }
 function closeSheet() {
+  stopSpeech();
   $('#sheet').hidden = true;
   $('#sheet-backdrop').hidden = true;
 }
@@ -699,13 +923,456 @@ async function locateMe() {
 }
 
 /* ================= الإعدادات ================= */
-function applyTheme() {
-  document.body.dataset.theme = state.theme;
-  const tgl = $('#theme-toggle');
-  if (tgl) tgl.checked = state.theme === 'dark';
+function effectiveTheme() {
+  if (state.themeMode === 'auto') {
+    try { return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; } catch (e) { return 'dark'; }
+  }
+  return state.themeMode === 'light' ? 'light' : 'dark';
+}
+function applyAppearance() {
+  document.body.dataset.theme = effectiveTheme();
+  document.body.dataset.palette = state.palette || 'emerald';
+  document.body.dataset.pattern = state.pattern || 'stars';
+  $$('#theme-mode-tabs .seg-tab').forEach((b) => b.classList.toggle('active', b.dataset.thememode === state.themeMode));
+  $$('#pattern-tabs .seg-tab').forEach((b) => b.classList.toggle('active', b.dataset.patternVal === state.pattern));
+  $$('#palette-grid .palette-btn').forEach((b) => b.classList.toggle('active', b.dataset.palette === state.palette));
+  const rng = $('#font-range'); if (rng) rng.value = state.fontSize;
+  const tt = $('#trans-toggle'); if (tt) tt.checked = !!state.showTranslation;
+}
+function setThemeMode(m) { state.themeMode = m; state.theme = effectiveTheme(); save(); applyAppearance(); }
+function setTheme(t) { setThemeMode(t); }
+
+/* ================= التلاوة الصوتية (AlQuranCloud CDN) ================= */
+let audioEl = null;
+let playMode = 'single';
+let playState = { surah: 0, ayah: 0 };
+let audioFallbackStage = 0;
+
+function reciterById(id) { return RECITERS.find((r) => r.id === id) || RECITERS[0]; }
+function ayahAudioUrl(reciter, surahId, ayahNum, bitrate) {
+  const g = Quran.globalAyahNumber(surahId, ayahNum);
+  return `https://cdn.islamic.network/quran/audio/${bitrate || reciter.bitrate}/${reciter.id}/${g}.mp3`;
+}
+function ensureAudio() {
+  if (!audioEl) {
+    audioEl = new Audio();
+    audioEl.preload = 'auto';
+    audioEl.addEventListener('ended', onAudioEnded);
+    audioEl.addEventListener('error', onAudioError);
+  }
+  return audioEl;
+}
+function setPlayerToggleIcon(playing) {
+  const b = $('#player-toggle');
+  if (b) b.textContent = playing ? '⏸' : '▶';
+}
+function showPlayer(surahId, ayahNum, reciter) {
+  const s = Quran.surah(surahId);
+  const bar = $('#audio-player');
+  if (!bar) return;
+  bar.hidden = false;
+  $('#player-title').textContent = `سورة ${s ? s.name : ''} — الآية ${ayahNum}`;
+  $('#player-sub').textContent = reciter.name + (playMode === 'surah' ? ' • تشغيل متواصل للسورة' : '');
+  setPlayerToggleIcon(true);
+}
+function hidePlayer() { const b = $('#audio-player'); if (b) b.hidden = true; }
+function highlightPlayingAyah(surahId, ayahNum) {
+  $$('#reader-text .ayah.playing').forEach((e) => e.classList.remove('playing'));
+  if (!readerSurah || readerSurah.id !== surahId) return;
+  const el = $(`#reader-text .ayah[data-ayah="${ayahNum}"]`);
+  if (el) {
+    el.classList.add('playing');
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+function playAyah(surahId, ayahNum, mode = 'single') {
+  stopSpeech();
+  playMode = mode;
+  playState = { surah: surahId, ayah: ayahNum };
+  audioFallbackStage = 0;
+  const rec = reciterById(state.reciter);
+  const a = ensureAudio();
+  try { a.pause(); } catch (e) {}
+  a.src = ayahAudioUrl(rec, surahId, ayahNum);
+  const pr = a.play();
+  if (pr) pr.catch(() => { toast('تعذّر تشغيل التلاوة — تحقق من الاتصال بالإنترنت'); hidePlayer(); });
+  showPlayer(surahId, ayahNum, rec);
+  highlightPlayingAyah(surahId, ayahNum);
+  readerAyah = ayahNum;
+}
+function onAudioEnded() {
+  if (playMode === 'surah') {
+    const s = Quran.surah(playState.surah);
+    if (s && playState.ayah < s.ayasCount) { playAyah(playState.surah, playState.ayah + 1, 'surah'); return; }
+    toast('انتهت السورة — تقبل الله');
+  }
+  setPlayerToggleIcon(false);
+}
+function onAudioError() {
+  if (!audioEl || !playState.surah) return;
+  const rec = reciterById(state.reciter);
+  if (audioFallbackStage === 0) {
+    audioFallbackStage = 1;
+    audioEl.src = ayahAudioUrl(rec, playState.surah, playState.ayah, rec.bitrate === 128 ? 64 : 128);
+    const pr = audioEl.play(); if (pr) pr.catch(() => onAudioError());
+    return;
+  }
+  if (audioFallbackStage === 1 && rec.id !== 'ar.alafasy') {
+    audioFallbackStage = 2;
+    audioEl.src = ayahAudioUrl(RECITERS[0], playState.surah, playState.ayah, 128);
+    const pr = audioEl.play(); if (pr) pr.catch(() => onAudioError());
+    return;
+  }
+  toast('تعذّر تحميل صوت هذه الآية من هذا القارئ');
+  setPlayerToggleIcon(false);
+}
+function stopAudio() {
+  try { if (audioEl) { audioEl.pause(); audioEl.removeAttribute('src'); audioEl.load(); } } catch (e) {}
+  playState = { surah: 0, ayah: 0 };
+  $$('#reader-text .ayah.playing').forEach((e) => e.classList.remove('playing'));
+  hidePlayer();
 }
 
-function setTheme(t) { state.theme = t; save(); applyTheme(); }
+/* ================= التفسير والنطق الصوتي ================= */
+const TAFSIR_CACHE_KEY = 'eslam-tafsir-cache-v1';
+function tafsirCacheGet(k) { try { return (JSON.parse(localStorage.getItem(TAFSIR_CACHE_KEY) || '{}'))[k] || null; } catch (e) { return null; } }
+function tafsirCacheSet(k, v) {
+  try {
+    const c = JSON.parse(localStorage.getItem(TAFSIR_CACHE_KEY) || '{}');
+    c[k] = v;
+    const keys = Object.keys(c);
+    if (keys.length > 220) keys.slice(0, 60).forEach((x) => delete c[x]);
+    localStorage.setItem(TAFSIR_CACHE_KEY, JSON.stringify(c));
+  } catch (e) {}
+}
+async function fetchTafsirText(edition, surahId, ayahNum) {
+  const g = Quran.globalAyahNumber(surahId, ayahNum);
+  const key = edition + ':' + g;
+  const hit = tafsirCacheGet(key);
+  if (hit) return hit;
+  const res = await fetch(`https://api.alquran.cloud/v1/ayah/${g}/${edition}`);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const j = await res.json();
+  const txt = (j && j.data && j.data.text) || '';
+  if (txt) tafsirCacheSet(key, txt);
+  return txt;
+}
+function speakText(text, lang) {
+  try {
+    if (!('speechSynthesis' in window)) { toast('النطق الصوتي غير متاح على هذا الجهاز'); return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang; u.rate = 0.95; u.pitch = 1;
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find((x) => x.lang && x.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch (e) { toast('تعذّر النطق الصوتي على هذا الجهاز'); }
+}
+function stopSpeech() { try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {} }
+
+async function openTafsir(surahId, ayahNum) {
+  const s = Quran.surah(surahId);
+  const arabic = s ? (s.ayas[ayahNum - 1] || '') : '';
+  await Quran.loadTranslation();
+  const en = Quran.translationAyah(surahId, ayahNum);
+  openSheet(`
+    <h3 style="font-size:24px">تفسير سورة ${esc(s ? s.name : '')} — آية ${ayahNum}</h3>
+    <p class="quote-text" style="text-align:center">${esc(arabic)}</p>
+    <label class="field-label">مصدر التفسير العربي</label>
+    <select id="tafsir-edition" class="select tafsir-edition">${TAFSIR_EDITIONS.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select>
+    <div id="tafsir-ar-box" class="tafsir-box"><h5>التفسير</h5><p class="tafsir-loading">جارٍ جلب التفسير… (يحتاج اتصالاً بالإنترنت)</p></div>
+    <div class="tafsir-box"><h5>English — M.H. Shakir translation</h5><p class="tafsir-en">${esc(en || '—')}</p></div>
+    <div class="row-btns">
+      <button class="btn btn-gold btn-sm" id="tafsir-speak-ar">استمع للتفسير عربياً</button>
+      <button class="btn btn-ghost btn-sm" id="tafsir-speak-en">Listen in English</button>
+      <button class="btn btn-ghost btn-sm" id="tafsir-copy">نسخ التفسير</button>
+      <button class="btn btn-ghost btn-sm" id="tafsir-close">إغلاق</button>
+    </div>`);
+  let currentAr = '';
+  const loadAr = async () => {
+    const ed = $('#tafsir-edition').value;
+    const box = $('#tafsir-ar-box');
+    box.innerHTML = '<h5>التفسير</h5><p class="tafsir-loading">جارٍ جلب التفسير…</p>';
+    try {
+      currentAr = await fetchTafsirText(ed, surahId, ayahNum);
+      box.innerHTML = `<h5>التفسير — ${esc(TAFSIR_EDITIONS.find((x) => x.id === ed).name)}</h5><p class="tafsir-ar">${esc(currentAr || 'لا يتوفر تفسير لهذه الآية في هذا المصدر.')}</p>`;
+    } catch (e) {
+      currentAr = '';
+      box.innerHTML = '<h5>التفسير</h5><p class="tafsir-loading">تعذّر جلب التفسير الآن (تحقق من الاتصال بالإنترنت). الترجمة الإنجليزية بالأسفل متاحة دون اتصال.</p>';
+    }
+  };
+  $('#tafsir-edition').addEventListener('change', loadAr);
+  $('#tafsir-close').onclick = closeSheet;
+  $('#tafsir-speak-ar').onclick = async () => { if (!currentAr) await loadAr(); if (currentAr) speakText(currentAr, 'ar-SA'); else toast('التفسير غير متاح حالياً'); };
+  $('#tafsir-speak-en').onclick = () => { if (en) speakText(en, 'en-US'); else toast('الترجمة غير متاحة'); };
+  $('#tafsir-copy').onclick = () => copyText(`${arabic}\n\nالتفسير: ${currentAr}\n\nEnglish: ${en}`, 'تم نسخ التفسير');
+  loadAr();
+}
+
+async function openRangeTafsir(start, end) {
+  const sid = readerSurah.id;
+  const s = Quran.surah(sid);
+  await Quran.loadTranslation();
+  openSheet(`
+    <h3 style="font-size:24px">تفسير الآيات ${start} – ${end}</h3>
+    <p class="hint">سورة ${esc(s ? s.name : '')} • ${end - start + 1} آية — التفسير الميسّر عربياً مع الترجمة الإنجليزية</p>
+    <div id="range-tafsir-list"><p class="tafsir-loading">جارٍ تجهيز التفسير…</p></div>
+    <div class="row-btns"><button class="btn btn-ghost btn-sm" id="range-close">إغلاق</button></div>`);
+  $('#range-close').onclick = closeSheet;
+  let html = '';
+  for (let a = start; a <= end; a++) {
+    const arText = s ? (s.ayas[a - 1] || '') : '';
+    const en = Quran.translationAyah(sid, a);
+    let ar = '';
+    try { ar = await fetchTafsirText('ar.muyassar', sid, a); } catch (e) {}
+    html += `<div class="tafsir-box"><h5>الآية ${a}</h5><p class="tafsir-ar">${esc(arText)}</p>${ar ? `<p class="tafsir-ar" style="font-size:17px">${esc(ar)}</p>` : ''}${en ? `<p class="tafsir-en">${esc(en)}</p>` : ''}</div>`;
+    const listEl = $('#range-tafsir-list');
+    if (listEl) listEl.innerHTML = html;
+    else break;
+  }
+}
+
+/* ================= تحديد نطاق آيات للتفسير ================= */
+let selectMode = false;
+let selStart = null, selEnd = null;
+function paintSelection() {
+  $$('#reader-text .selected-range').forEach((e) => e.classList.remove('selected-range'));
+  if (selStart == null || !readerSurah) return;
+  const end = selEnd == null ? selStart : selEnd;
+  $$('#reader-text .ayah').forEach((el) => {
+    const n = +el.dataset.ayah;
+    if (n >= selStart && n <= end) {
+      el.classList.add('selected-range');
+      const blk = el.closest('.ayah-block');
+      if (blk) blk.classList.add('selected-range');
+    }
+  });
+  const bar = $('#selection-bar');
+  bar.hidden = false;
+  $('#selection-label').textContent = selEnd == null
+    ? `الآية ${selStart} — اضغط آخر آية لتحديد النطاق`
+    : `الآيات ${selStart} – ${selEnd} (${selEnd - selStart + 1} آية)`;
+}
+function disableSelectMode(silent) {
+  selectMode = false; selStart = null; selEnd = null;
+  $$('#reader-text .selected-range').forEach((e) => e.classList.remove('selected-range'));
+  const bar = $('#selection-bar'); if (bar) bar.hidden = true;
+  const b = $('#reader-select-btn'); if (b) b.classList.remove('active-sel');
+  if (!silent) toast('أُلغي وضع التحديد');
+}
+function handleSelectTap(ayahNum) {
+  if (selStart == null || selEnd != null) { selStart = ayahNum; selEnd = null; }
+  else if (ayahNum >= selStart) selEnd = ayahNum;
+  else { selEnd = selStart; selStart = ayahNum; }
+  paintSelection();
+  vibrate(20);
+}
+
+/* ================= العد التنازلي لرمضان (بطاقة الرئيسية) ================= */
+function renderRamadanChip() {
+  const chip = $('#ramadan-chip');
+  if (!chip) return;
+  const r = PrayerService.daysUntilRamadan();
+  if (!r) { chip.hidden = true; return; }
+  const dateStr = r.date.toLocaleDateString('ar', { day: 'numeric', month: 'long', year: 'numeric' });
+  let txt;
+  if (r.days === 0) txt = 'اليوم أول أيام رمضان! تقبل الله منكم';
+  else if (r.days === 1) txt = `غداً أول أيام رمضان (${dateStr}) — اللهم بلّغنا رمضان`;
+  else txt = `باقي ${r.days} يوماً على رمضان (${dateStr})`;
+  $('#ramadan-text').textContent = txt;
+  chip.hidden = false;
+}
+
+/* ================= حاسبة الزكاة ================= */
+let zakatInitDone = false;
+function fmtMoney(v, code) {
+  try { return new Intl.NumberFormat('ar', { style: 'currency', currency: code, maximumFractionDigits: 0 }).format(v); }
+  catch (e) { return v.toLocaleString('ar') + ' ' + ((CURRENCIES.find((c) => c.code === code) || {}).symbol || code); }
+}
+function zNum(key) { const v = parseFloat(state.zakat[key]); return isNaN(v) || v < 0 ? 0 : v; }
+
+function sheepDue(n) {
+  if (n < 40) return 'لا شيء (أقل من النصاب)';
+  if (n <= 120) return '1 شاة';
+  if (n <= 200) return '2 شاتان';
+  if (n <= 300) return '3 شياه';
+  return `${Math.floor(n / 100)} شياه (واحدة عن كل مئة)`;
+}
+function cattleDue(n) {
+  if (n < 30) return 'لا شيء (أقل من النصاب)';
+  const TAB = [[120, '3 مسنّات'], [110, '2 مسنّتان + 1 تبيع'], [100, '1 مسنّة + 2 تبيع'], [90, '3 أتبعة'], [80, '2 مسنّتان'], [70, '1 مسنّة + 1 تبيع'], [60, '2 تبيعان'], [40, '1 مسنّة'], [30, '1 تبيع (أو تبيعة)']];
+  for (const [min, txt] of TAB) if (n >= min) return txt;
+  let mus = Math.floor(n / 40), rem = n - mus * 40, tab = Math.floor(rem / 30);
+  if (rem - tab * 30 >= 20 && mus > 0) { mus--; rem += 40; tab = Math.floor(rem / 30); }
+  return `${tab} تبيع + ${mus} مسنّة تقريباً`;
+}
+function camelsDue(n) {
+  if (n < 5) return 'لا شيء (أقل من النصاب)';
+  if (n < 10) return '1 شاة';
+  if (n < 15) return '2 شاتان';
+  if (n < 20) return '3 شياه';
+  if (n < 25) return '4 شياه';
+  if (n < 30) return 'بنت مخاض';
+  if (n < 36) return 'بنت لبون';
+  if (n < 46) return 'حقّة';
+  if (n < 61) return 'جذعة';
+  if (n < 76) return 'بنت لبون';
+  if (n < 91) return 'حقّتان';
+  if (n < 121) return 'جذعتان';
+  let hiqqa = Math.floor(n / 50), rem = n - hiqqa * 50, bint = Math.floor(rem / 40);
+  if (rem - bint * 40 >= 30 && hiqqa > 0) { hiqqa--; rem += 50; bint = Math.floor(rem / 40); }
+  return `${bint} بنت لبون + ${hiqqa} حقّة تقريباً (ما زاد عن 120)`;
+}
+
+function calcZakat() {
+  const z = state.zakat;
+  const code = z.currency;
+  const goldPrice = zNum('goldPrice'), silverPrice = zNum('silverPrice');
+  const nisab = z.nisab === 'silver' ? (silverPrice > 0 ? 595 * silverPrice : null) : (goldPrice > 0 ? 85 * goldPrice : null);
+  const nisabEl = $('#z-nisab-value');
+  if (nisabEl) nisabEl.textContent = nisab != null
+    ? fmtMoney(nisab, code) + (z.nisab === 'silver' ? ' (595 غرام فضة)' : ' (85 غرام ذهب)')
+    : 'أدخل سعر الغرام أولاً لحساب النصاب';
+  const goldVal = (zNum('goldGrams') > 0 && goldPrice > 0) ? zNum('goldGrams') * goldPrice : zNum('goldValue');
+  const silverVal = (zNum('silverGrams') > 0 && silverPrice > 0) ? zNum('silverGrams') * silverPrice : zNum('silverValue');
+  const assets = zNum('cash') + zNum('stocks') + goldVal + silverVal + zNum('trade') + zNum('receivables') + zNum('estate');
+  const zakatable = Math.max(0, assets - zNum('debts'));
+  const due = (nisab != null && z.hawl && zakatable >= nisab) ? zakatable * 0.025 : 0;
+  const set = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
+  set('#z-total-assets', fmtMoney(assets, code));
+  set('#z-zakatable', fmtMoney(zakatable, code));
+  set('#z-due', due > 0 ? fmtMoney(due, code) : '0');
+  let status;
+  if (!z.hawl) status = 'الزكاة إنما تجب بعد مرور حول كامل على النصاب — أتمم الحول ثم أعد الحساب.';
+  else if (nisab == null) status = 'أدخل سعر غرام الذهب أو الفضة (حسب نوع النصاب) لمعرفة هل بلغ مالك النصاب.';
+  else if (zakatable < nisab) status = `لم يبلغ مالك الزكوي النصاب بعد (${fmtMoney(zakatable, code)} < ${fmtMoney(nisab, code)}) — لا زكاة عليك.`;
+  else status = 'بلغ مالك النصاب وحال عليه الحول — أخرج 2.5% من الوعاء الزكوي.';
+  set('#z-status', status);
+
+  // الزروع
+  const w = zNum('agWeight'), pr = zNum('agPrice'), rate = parseFloat(z.agRate) || 10;
+  const agValue = w * pr;
+  const agDue = w >= 653 ? agValue * rate / 100 : 0;
+  set('#ag-result', w >= 653 ? `${fmtMoney(agDue, code)} (أو ${(w * rate / 100).toLocaleString('ar')} كغ من المحصول عيناً)` : fmtMoney(0, code));
+  set('#ag-status', w >= 653
+    ? `بلغ محصولك النصاب (653 كغ) — النسبة ${rate}% حسب طريقة الريّ.`
+    : 'النصاب الشرعي للمحصول: 653 كيلوغراماً تقريباً (5 أوسق) — لم يبلغه محصولك بعد.');
+
+  // الماشية
+  const sh = Math.floor(zNum('lvSheep')), ca = Math.floor(zNum('lvCattle')), cm = Math.floor(zNum('lvCamels'));
+  const lvEl = $('#lv-result');
+  if (lvEl) {
+    lvEl.textContent = (sh || ca || cm)
+      ? [`الغنم (${sh}): ${sheepDue(sh)}`, `البقر (${ca}): ${cattleDue(ca)}`, `الإبل (${cm}): ${camelsDue(cm)}`].join('\n')
+      : 'أدخل أعداد الماشية السائمة لحساب الواجب.';
+  }
+}
+
+function renderZakatControls() {
+  const z = state.zakat;
+  const cur = $('#z-currency');
+  if (cur && !cur.options.length) {
+    cur.innerHTML = CURRENCIES.map((c) => `<option value="${c.code}">${esc(c.name)} (${c.code})</option>`).join('');
+  }
+  if (cur) cur.value = z.currency;
+  const fieldMap = { 'z-gold-price': 'goldPrice', 'z-silver-price': 'silverPrice', 'z-cash': 'cash', 'z-stocks': 'stocks', 'z-gold-grams': 'goldGrams', 'z-gold-value': 'goldValue', 'z-silver-grams': 'silverGrams', 'z-silver-value': 'silverValue', 'z-trade': 'trade', 'z-receivables': 'receivables', 'z-estate': 'estate', 'z-debts': 'debts', 'ag-weight': 'agWeight', 'ag-price': 'agPrice', 'lv-sheep': 'lvSheep', 'lv-cattle': 'lvCattle', 'lv-camels': 'lvCamels' };
+  for (const [id, key] of Object.entries(fieldMap)) { const el = document.getElementById(id); if (el) el.value = z[key] ?? ''; }
+  const hawl = $('#z-hawl'); if (hawl) hawl.checked = !!z.hawl;
+  $$('#z-nisab-tabs .seg-tab').forEach((b) => b.classList.toggle('active', b.dataset.nisab === z.nisab));
+  $$('#ag-irrigation-tabs .seg-tab').forEach((b) => b.classList.toggle('active', b.dataset.agRate === z.agRate));
+  calcZakat();
+  zakatInitDone = true;
+}
+
+/* ================= الإعدادات: عرض ديناميكي ================= */
+function renderPaletteGrid() {
+  const grads = { emerald: 'linear-gradient(135deg,#0e5a43,#0b3d2e)', navy: 'linear-gradient(135deg,#1d4e7a,#12294d)', teal: 'linear-gradient(135deg,#14706a,#0d4f4a)', desert: 'linear-gradient(135deg,#8a6420,#6b4a15)', plum: 'linear-gradient(135deg,#5e2f78,#421f57)' };
+  const el = $('#palette-grid');
+  if (!el) return;
+  el.innerHTML = PALETTES.map((p) => `<button class="palette-btn ${state.palette === p.id ? 'active' : ''}" data-palette="${p.id}"><span class="swatch" style="background:${grads[p.id]}"></span>${esc(p.name)}</button>`).join('');
+}
+function renderReciterSelect() {
+  const el = $('#reciter-select');
+  if (!el) return;
+  if (!el.options.length) el.innerHTML = RECITERS.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+  el.value = state.reciter;
+}
+function renderReminderRows() {
+  const el = $('#reminder-rows');
+  if (!el) return;
+  el.innerHTML = PRAYER_REMINDER_KEYS.map((k) => {
+    const r = state.prayerReminders[k] || { on: true, mins: 10 };
+    return `<div class="reminder-row ${r.on ? '' : 'disabled'}" data-remind-row="${k}">
+      <b>${PrayerService.PRAYER_NAMES[k]}</b>
+      <label class="switch"><input type="checkbox" data-remind-on="${k}" ${r.on ? 'checked' : ''} /><span></span></label>
+      <select data-remind-mins="${k}" aria-label="مدة التذكير قبل ${PrayerService.PRAYER_NAMES[k]}">${[0, 5, 10, 15, 20, 30].map((m) => `<option value="${m}" ${m === r.mins ? 'selected' : ''}>${m === 0 ? 'عند الأذان' : `قبلها بـ ${m} دقيقة`}</option>`).join('')}</select>
+    </div>`;
+  }).join('');
+}
+function renderAlarms() {
+  const el = $('#alarms-list');
+  if (!el) return;
+  if (!state.alarmsCustom.length) { el.innerHTML = '<p class="hint">لا منبّهات بعد — أضف منبّهك الأول بالأعلى.</p>'; return; }
+  el.innerHTML = state.alarmsCustom.map((al) => `<div class="alarm-item">
+    <span class="a-time">${esc(al.time)}</span>
+    <span class="a-label">${esc(al.label || 'منبّه')}</span>
+    <label class="switch"><input type="checkbox" data-alarm-on="${al.id}" ${al.enabled ? 'checked' : ''} /><span></span></label>
+    <button class="a-del" data-alarm-del="${al.id}" aria-label="حذف المنبّه">✕</button>
+  </div>`).join('');
+}
+const SOUND_LABELS = { default: 'صوت النظام', built: 'نغمة الأذان المدمجة', custom: 'الصوت المخصص من جهازي' };
+function renderReminderSummary() {
+  const el = $('#prayer-reminder-summary');
+  if (!el) return;
+  if (!state.notifEnabled) { el.textContent = 'تنبيهات الصلاة متوقفة حالياً — فعّلها واضبط المدد والأصوات لكل صلاة من الإعدادات.'; return; }
+  const on = PRAYER_REMINDER_KEYS.filter((k) => state.prayerReminders[k] && state.prayerReminders[k].on);
+  el.textContent = on.length
+    ? `مفعّلة لـ: ${on.map((k) => PrayerService.PRAYER_NAMES[k]).join('، ')} — الصوت: ${SOUND_LABELS[state.prayerSound] || ''}.`
+    : 'لا صلاة مفعّلة للتنبيه — اختر الصلوات ومدد التذكير من الإعدادات.';
+}
+function renderCustomSoundStatus() {
+  const st = $('#custom-sound-status'), clr = $('#custom-sound-clear');
+  if (!st) return;
+  const url = getCustomSound();
+  if (url) {
+    st.textContent = `الصوت المخصص: ${getCustomSoundName() || 'ملف صوتي'} — سيُشغَّل عند حلول الموعد أثناء فتح التطبيق، وتستخدم الإشعارات مع الشاشة المغلقة النغمة المدمجة.`;
+    if (clr) clr.hidden = false;
+  } else {
+    st.textContent = 'لم تختر صوتاً مخصصاً بعد. (الإشعارات والشاشة مغلقة تستخدم النغمة المدمجة أو صوت النظام حسب اختيارك)';
+    if (clr) clr.hidden = true;
+  }
+}
+function renderSettingsDynamic() {
+  const ss = $('#prayer-sound-select'); if (ss) ss.value = state.prayerSound;
+  renderPaletteGrid();
+  renderReciterSelect();
+  renderReminderRows();
+  renderAlarms();
+  renderCustomSoundStatus();
+  renderReminderSummary();
+  applyAppearance();
+}
+
+/* ================= شاشة البداية (5 ثوانٍ + لحن الأذان) ================= */
+let splashHidden = false;
+function hideSplash() {
+  if (splashHidden) return;
+  splashHidden = true;
+  stopTone();
+  const sp = $('#splash');
+  if (sp) { sp.classList.add('done'); setTimeout(() => { sp.hidden = true; }, 700); }
+  if (Capacitor.isNativePlatform()) { try { SplashScreen.hide().catch(() => {}); } catch (e) {} }
+}
+function startSplash() {
+  const sp = $('#splash');
+  if (Capacitor.isNativePlatform()) { try { SplashScreen.hide().catch(() => {}); } catch (e) {} }
+  if (!sp) return;
+  initAudio();
+  playAdhanMelody(5000);
+  sp.addEventListener('click', hideSplash);
+  setTimeout(hideSplash, 5000);
+}
 
 /* ================= التهيئة ================= */
 function populateSelects() {
@@ -744,10 +1411,23 @@ function wireEvents() {
     }
   });
 
-  $$('#bottom-nav button').forEach((b) => b.addEventListener('click', () => showView(b.dataset.nav)));
 
-  $('#btn-theme').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
-  $('#theme-toggle').addEventListener('change', (e) => setTheme(e.target.checked ? 'dark' : 'light'));
+  $('#btn-theme').addEventListener('click', () => setThemeMode(effectiveTheme() === 'dark' ? 'light' : 'dark'));
+  // الدرج الجانبي
+  $('#btn-menu').addEventListener('click', openDrawer);
+  $('#drawer-close').addEventListener('click', closeDrawer);
+  $('#drawer-overlay').addEventListener('click', closeDrawer);
+
+  // الإعدادات: المظهر والألوان والخطوط
+  $('#theme-mode-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-thememode]'); if (b) setThemeMode(b.dataset.thememode); });
+  $('#palette-grid').addEventListener('click', (e) => { const b = e.target.closest('[data-palette]'); if (!b) return; state.palette = b.dataset.palette; save(); applyAppearance(); toast('تم تطبيق لوحة الألوان'); });
+  $('#pattern-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-pattern-val]'); if (!b) return; state.pattern = b.dataset.patternVal; save(); applyAppearance(); });
+  $('#font-range').addEventListener('input', (e) => { state.fontSize = +e.target.value; save(); applyFontSize(); });
+  $('#reciter-select').addEventListener('change', (e) => { state.reciter = e.target.value; save(); toast('القارئ الافتراضي: ' + reciterById(state.reciter).name); });
+  $('#trans-toggle').addEventListener('change', async (e) => {
+    state.showTranslation = e.target.checked; save(); applyAppearance();
+    if (readerSurah && !$('#reader').hidden) { const st = $('#reader-body').scrollTop; await openReader(readerSurah.id, readerAyah); $('#reader-body').scrollTop = st; }
+  });
 
   // القرآن
   $('#quran-search').addEventListener('input', onQuranSearch);
@@ -761,7 +1441,7 @@ function wireEvents() {
   $('#reader-close').addEventListener('click', closeReader);
   $('#reader-prev').addEventListener('click', () => readerSurah && readerSurah.id > 1 && openReader(readerSurah.id - 1, 1));
   $('#reader-next').addEventListener('click', () => readerSurah && readerSurah.id < 114 && openReader(readerSurah.id + 1, 1));
-  $('#reader-next-2').addEventListener('click', () => readerSurah && readerSurah.id < 114 && openReader(readerSurah.id + 1, 1));
+  const rn2 = $('#reader-next-2'); if (rn2) rn2.addEventListener('click', () => readerSurah && readerSurah.id < 114 && openReader(readerSurah.id + 1, 1));
   $('#reader-font-plus').addEventListener('click', () => { state.fontSize = Math.min(40, state.fontSize + 2); save(); applyFontSize(); });
   $('#reader-font-minus').addEventListener('click', () => { state.fontSize = Math.max(19, state.fontSize - 2); save(); applyFontSize(); });
   $('#font-plus').addEventListener('click', () => { state.fontSize = Math.min(40, state.fontSize + 2); save(); applyFontSize(); });
@@ -773,10 +1453,58 @@ function wireEvents() {
     $$(`#reader-text .ayah[data-ayah="${readerAyah}"]`).forEach((el) => el.classList.toggle('bookmarked', isBookmarked(readerSurah.id, readerAyah)));
     toast(isBookmarked(readerSurah.id, readerAyah) ? 'حُفظت العلامة' : 'أُزيلت العلامة');
   });
-  $('#reader-text').addEventListener('click', (e) => {
+  const mushafEl = $('#reader-text');
+  let lpTimer = null;
+  let lpFiredAt = 0;
+  mushafEl.addEventListener('contextmenu', (e) => e.preventDefault());
+  mushafEl.addEventListener('pointerdown', (e) => {
     const ay = e.target.closest('.ayah');
-    if (ay) selectAyah(+ay.dataset.surah, +ay.dataset.ayah);
+    if (!ay) return;
+    clearTimeout(lpTimer);
+    lpTimer = setTimeout(() => {
+      lpFiredAt = Date.now();
+      const sId = +ay.dataset.surah, aNum = +ay.dataset.ayah;
+      selectAyah(sId, aNum);
+      vibrate(60);
+      openTafsir(sId, aNum);
+    }, 550);
   });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => mushafEl.addEventListener(ev, () => clearTimeout(lpTimer)));
+  mushafEl.addEventListener('click', (e) => {
+    if (Date.now() - lpFiredAt < 450) return;
+    const ay = e.target.closest('.ayah');
+    if (!ay) return;
+    const sId = +ay.dataset.surah, aNum = +ay.dataset.ayah;
+    if (selectMode) { handleSelectTap(aNum); return; }
+    selectAyah(sId, aNum);
+  });
+  $('#reader-play').addEventListener('click', () => { if (readerSurah) playAyah(readerSurah.id, readerAyah || 1, 'surah'); });
+  $('#ayah-play').addEventListener('click', () => { if (readerSurah) playAyah(readerSurah.id, readerAyah, 'single'); });
+  $('#ayah-tafsir').addEventListener('click', () => { if (readerSurah) openTafsir(readerSurah.id, readerAyah); });
+  $('#reader-translate-btn').addEventListener('click', async () => {
+    state.showTranslation = !state.showTranslation; save(); applyAppearance();
+    if (readerSurah) { const st = $('#reader-body').scrollTop; await openReader(readerSurah.id, readerAyah); $('#reader-body').scrollTop = st; }
+  });
+  $('#reader-select-btn').addEventListener('click', () => {
+    if (selectMode) { disableSelectMode(false); return; }
+    selectMode = true; selStart = null; selEnd = null;
+    $$('#reader-text .selected-range').forEach((e) => e.classList.remove('selected-range'));
+    $('#reader-select-btn').classList.add('active-sel');
+    const bar = $('#selection-bar');
+    bar.hidden = false;
+    $('#selection-label').textContent = 'وضع التحديد: اضغط أول آية ثم آخر آية في النطاق';
+    toast('وضع التحديد: اضغط أول آية ثم آخر آية في النطاق');
+  });
+  $('#selection-cancel').addEventListener('click', () => disableSelectMode(false));
+  $('#selection-tafsir').addEventListener('click', () => { if (selStart != null) openRangeTafsir(selStart, selEnd == null ? selStart : selEnd); });
+  $('#player-toggle').addEventListener('click', () => {
+    const a = ensureAudio();
+    if (a.paused) { const pr = a.play(); if (pr) pr.catch(() => toast('تعذّر التشغيل — تحقق من الاتصال')); setPlayerToggleIcon(true); }
+    else { a.pause(); setPlayerToggleIcon(false); }
+  });
+  $('#player-next').addEventListener('click', () => { const s = Quran.surah(playState.surah); if (s && playState.ayah < s.ayasCount) playAyah(playState.surah, playState.ayah + 1, playMode); });
+  $('#player-prev').addEventListener('click', () => { if (playState.ayah > 1) playAyah(playState.surah, playState.ayah - 1, playMode); });
+  $('#player-stop').addEventListener('click', stopAudio);
   $('#ayah-close').addEventListener('click', hideAyahActions);
   $('#ayah-copy').addEventListener('click', () => {
     const s = Quran.surah(readerSurah.id);
@@ -810,7 +1538,7 @@ function wireEvents() {
 
   const onNotif = async (e) => {
     state.notifEnabled = e.target.checked;
-    save(); syncNotifToggles();
+    save(); syncNotifToggles(); renderReminderSummary();
     if (state.notifEnabled) {
       initAudio();
       if (!Capacitor.isNativePlatform()) {
@@ -821,8 +1549,7 @@ function wireEvents() {
     }
     await syncNotifications();
   };
-  $('#notif-toggle').addEventListener('change', onNotif);
-  $('#notif-toggle-2').addEventListener('change', onNotif);
+  const nt1 = $('#notif-toggle'); if (nt1) nt1.addEventListener('change', onNotif);
 
   // الأذكار
   $('#adhkar-cats').addEventListener('click', (e) => {
@@ -839,7 +1566,7 @@ function wireEvents() {
     const prog = (state.adhkarProgress[cat.id] = state.adhkarProgress[cat.id] || {});
     const wasDone = (prog[idx] || 0) >= item.repeat;
     prog[idx] = Math.min((prog[idx] || 0) + 1, item.repeat);
-    state.tasbeeh.total++; // يُحتسب في مجموع السبحة اليومي
+    bumpTasbeehTotal(); // يُحتسب في مجموع السبحة اليومي
     save();
     vibrate(25);
     beep(640, 0.06);
@@ -886,6 +1613,67 @@ function wireEvents() {
   // الأحاديث
   $$('#hadith-tabs .seg-tab').forEach((b) => b.addEventListener('click', () => { hadithTab = b.dataset.tab; renderHadithList(); }));
 
+  // الإعدادات: أصوات التنبيه والتذكير قبل الصلاة والمنبّه الشخصي
+  $('#prayer-sound-select').addEventListener('change', async (e) => {
+    state.prayerSound = e.target.value; save(); renderReminderSummary();
+    await syncNotifications();
+    toast('صوت التنبيه: ' + (SOUND_LABELS[state.prayerSound] || ''));
+  });
+  $('#custom-sound-input').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (f.size > 3000000) { toast('الملف كبير جداً — اختر ملفاً أقل من 3 ميغابايت'); return; }
+    const rd = new FileReader();
+    rd.onload = () => {
+      if (saveCustomSound(String(rd.result), f.name)) { renderCustomSoundStatus(); toast('تم حفظ الصوت المخصص بنجاح'); }
+      else toast('تعذّر حفظ الصوت — مساحة التخزين ممتلئة');
+    };
+    rd.readAsDataURL(f);
+    e.target.value = '';
+  });
+  $('#custom-sound-clear').addEventListener('click', () => { saveCustomSound(''); renderCustomSoundStatus(); toast('أُزيل الصوت المخصص'); });
+  $('#reminder-rows').addEventListener('change', (e) => {
+    const onEl = e.target.closest('[data-remind-on]');
+    const mnEl = e.target.closest('[data-remind-mins]');
+    if (onEl) state.prayerReminders[onEl.dataset.remindOn].on = onEl.checked;
+    if (mnEl) state.prayerReminders[mnEl.dataset.remindMins].mins = +mnEl.value;
+    if (onEl || mnEl) { save(); renderReminderRows(); renderReminderSummary(); syncNotifications(); }
+  });
+  $('#alarm-add').addEventListener('click', async () => {
+    const time = $('#alarm-time').value;
+    if (!time) { toast('اختر وقت المنبّه أولاً'); return; }
+    state.alarmsCustom.push({ id: state.alarmSeq++, time, label: $('#alarm-label').value.trim(), sound: $('#alarm-sound').value, enabled: true });
+    save(); renderAlarms(); await syncNotifications();
+    toast('تمت إضافة المنبّه بنجاح');
+  });
+  $('#alarms-list').addEventListener('change', (e) => {
+    const t = e.target.closest('[data-alarm-on]'); if (!t) return;
+    const al = state.alarmsCustom.find((a) => a.id === +t.dataset.alarmOn);
+    if (al) { al.enabled = t.checked; save(); syncNotifications(); }
+  });
+  $('#alarms-list').addEventListener('click', (e) => {
+    const d = e.target.closest('[data-alarm-del]'); if (!d) return;
+    state.alarmsCustom = state.alarmsCustom.filter((a) => a.id !== +d.dataset.alarmDel);
+    save(); renderAlarms(); syncNotifications(); toast('حُذف المنبّه');
+  });
+
+  // حاسبة الزكاة
+  $('#zakat-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-zakat-tab]'); if (!b) return;
+    $$('#zakat-tabs .seg-tab').forEach((x) => x.classList.toggle('active', x === b));
+    ['money', 'agri', 'livestock'].forEach((tn) => { const p = $('#zakat-panel-' + tn); if (p) p.hidden = tn !== b.dataset.zakatTab; });
+  });
+  $('#z-nisab-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-nisab]'); if (!b) return; state.zakat.nisab = b.dataset.nisab; save(); renderZakatControls(); });
+  $('#ag-irrigation-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-ag-rate]'); if (!b) return; state.zakat.agRate = b.dataset.agRate; save(); renderZakatControls(); });
+  $('#z-currency').addEventListener('change', (e) => { state.zakat.currency = e.target.value; save(); calcZakat(); });
+  $('#z-hawl').addEventListener('change', (e) => { state.zakat.hawl = e.target.checked; save(); calcZakat(); });
+  $('#view-zakat').addEventListener('input', (e) => {
+    const map = { 'z-gold-price': 'goldPrice', 'z-silver-price': 'silverPrice', 'z-cash': 'cash', 'z-stocks': 'stocks', 'z-gold-grams': 'goldGrams', 'z-gold-value': 'goldValue', 'z-silver-grams': 'silverGrams', 'z-silver-value': 'silverValue', 'z-trade': 'trade', 'z-receivables': 'receivables', 'z-estate': 'estate', 'z-debts': 'debts', 'ag-weight': 'agWeight', 'ag-price': 'agPrice', 'lv-sheep': 'lvSheep', 'lv-cattle': 'lvCattle', 'lv-camels': 'lvCamels' };
+    const key = map[e.target.id];
+    if (!key) return;
+    state.zakat[key] = e.target.value; save(); calcZakat();
+  });
+
   // النافذة السفلية
   $('#sheet-backdrop').addEventListener('click', closeSheet);
 
@@ -902,7 +1690,7 @@ function wireEvents() {
       state = JSON.parse(JSON.stringify(defaults));
       state.adhkarCat = defaults.adhkarCat;
       save(); closeSheet();
-      applyTheme(); populateSelects(); syncNotifToggles();
+      applyAppearance(); populateSelects(); syncNotifToggles();
       renderAdhkar(); renderTasbeehChips(); renderTasbeeh(); refreshPrayer(true);
       toast('تم حذف البيانات');
     };
@@ -910,18 +1698,28 @@ function wireEvents() {
 }
 
 function updateTasbeehStatsOnly() {
-  $('#tasbeeh-total').textContent = state.tasbeeh.total;
+  rollTasbeehDay();
+  const el = $('#tasbeeh-total');
+  if (el) el.textContent = state.tasbeeh.totalToday;
 }
 
 /* ================= التشغيل ================= */
 async function init() {
-  applyTheme();
+  startSplash();
+  bindPersistenceFlush();
+  try {
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onMq = () => { if (state.themeMode === 'auto') applyAppearance(); };
+    if (mq.addEventListener) mq.addEventListener('change', onMq);
+    else if (mq.addListener) mq.addListener(onMq);
+  } catch (e) {}
+  applyAppearance();
   populateSelects();
-  state.tasbeeh.totalDate = state.tasbeeh.totalDate || String(daySeed());
-  if (state.tasbeeh.totalDate !== String(daySeed())) { state.tasbeeh.total = 0; state.tasbeeh.rounds = 0; state.tasbeeh.totalDate = String(daySeed()); }
+  rollTasbeehDay();
 
   renderTiles($('#quick-grid'), TILES_HOME);
-  renderTiles($('#more-grid'), TILES_MORE);
+  renderRamadanChip();
+  renderSettingsDynamic();
   renderHomeStatic();
   renderAdhkarCats();
   renderAdhkar();
