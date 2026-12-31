@@ -8,7 +8,7 @@ import '@fontsource/cairo/800.css';
 import { ADHKAR, TASBEEH, HADITHS, DUAS, NAMES, CITIES, METHODS, RECITERS, TAFSIR_EDITIONS, CURRENCIES, PALETTES } from './data.js';
 import { PrayerService } from './prayer.js';
 import { Quran } from './quran.js';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { SplashScreen } from '@capacitor/splash-screen';
 
@@ -345,6 +345,49 @@ function nextAlarmDate(al) {
   return at;
 }
 
+const DeviceSettings = (() => { try { return registerPlugin('DeviceSettings'); } catch (e) { return null; } })();
+
+/* ضمان إذن المنبهات الدقيقة — بدونه تتحول التنبيهات على أندرويد 13+ إلى مؤقتات غير دقيقة تتأخر كثيراً عند إغلاق التطبيق */
+async function ensureExactAlarmPermission() {
+  if (!Capacitor.isNativePlatform()) return true;
+  try {
+    const st = await LocalNotifications.checkExactNotificationSetting();
+    if (st && st.exact_alarm === 'granted') return true;
+    toast('يلزم إذن «المنبهات الدقيقة» لتصل التنبيهات في وقتها حتى والتطبيق مغلق — فعّله من الشاشة التالية ثم عد');
+    await LocalNotifications.changeExactNotificationSetting();
+    const st2 = await LocalNotifications.checkExactNotificationSetting();
+    return !!(st2 && st2.exact_alarm === 'granted');
+  } catch (e) { return true; }
+}
+
+async function refreshNotifPermissionStatuses() {
+  const exEl = $('#exact-status');
+  const baEl = $('#battery-status');
+  if (!exEl && !baEl) return;
+  if (!Capacitor.isNativePlatform()) {
+    if (exEl) exEl.textContent = 'في المتصفح: التنبيهات الصوتية تعمل أثناء فتح التطبيق فقط — ثبّت نسخة APK لتصلك التنبيهات والتطبيق مغلق تماماً ودون إنترنت.';
+    if (baEl) baEl.textContent = '';
+    return;
+  }
+  try {
+    const st = await LocalNotifications.checkExactNotificationSetting();
+    const ok = !!(st && st.exact_alarm === 'granted');
+    if (exEl) exEl.textContent = ok
+      ? 'المنبهات الدقيقة مفعّلة ✓ — ستصلك التنبيهات في وقتها حتى والتطبيق مغلق ودون اتصال بالإنترنت.'
+      : 'المنبهات الدقيقة غير مفعّلة — قد تتأخر التنبيهات كثيراً عند إغلاق التطبيق. فعّلها بالزر التالي.';
+  } catch (e) { if (exEl) exEl.textContent = ''; }
+  try {
+    if (!DeviceSettings) throw new Error('no plugin');
+    const res = await DeviceSettings.batteryOptimizationStatus();
+    const ignored = !!(res && res.ignored);
+    if (baEl) baEl.textContent = ignored
+      ? 'تحسين بطارية التطبيق معطّل ✓ — لن يغلقه النظام في الخلفية، والتنبيهات مضمونة في وقتها.'
+      : 'تنبيه: تحسين البطارية قد يغلق التطبيق في الخلفية على بعض الأجهزة ويمنع وصول التنبيهات. عطّله بالزر التالي واختر «السماح» لهذا التطبيق.';
+  } catch (e) {
+    if (baEl) baEl.textContent = 'على أجهزة شاومي وسامسونج وهواوي: عطّل «تحسين البطارية» عن هذا التطبيق من إعدادات النظام لضمان وصول التنبيهات والتطبيق مغلق.';
+  }
+}
+
 function notifSignature() {
   try {
     return JSON.stringify({
@@ -354,10 +397,10 @@ function notifSignature() {
     });
   } catch (e) { return ''; }
 }
-async function syncNotifications() {
+async function syncNotifications(force = false) {
   if (!Capacitor.isNativePlatform()) return;
   const sig = notifSignature();
-  if (sig && sig === state.notifSig) return; // لا تغيير في الإعدادات — إعادة الجدولة تهدر البطارية دون فائدة
+  if (!force && sig && sig === state.notifSig) return; // لا تغيير في الإعدادات — إعادة الجدولة تهدر البطارية دون فائدة
   const ids = state.notifIds || [];
   try {
     if (!state.notifEnabled && !(state.alarmsCustom || []).some((a) => a.enabled)) {
@@ -377,7 +420,7 @@ async function syncNotifications() {
     const pc = currentCity();
     if (state.notifEnabled && pc.lat != null) {
       const now = new Date();
-      for (let d = 0; d < 3; d++) {
+      for (let d = 0; d < 7; d++) {
         const date = PrayerService.todayInTz(pc.tz);
         date.setDate(date.getDate() + d);
         const { times } = PrayerService.getTimes(pc.lat, pc.lng, pc.tz, state.methodId, state.madhab, date);
@@ -1451,6 +1494,7 @@ function renderSettingsDynamic() {
   renderAlarms();
   renderCustomSoundStatus();
   renderReminderSummary();
+  refreshNotifPermissionStatuses();
   applyAppearance();
 }
 
@@ -1649,12 +1693,33 @@ function wireEvents() {
       if (!Capacitor.isNativePlatform()) {
         toast('الإشعارات عند فتح التطبيق في المتصفح — ثبّت التطبيق (APK) لتصلك التنبيهات وهاتفك مغلق الشاشة');
       } else {
-        toast('سيتم تنبيهك عند دخول وقت كل صلاة بإذن الله');
+        toast('سيتم تنبيهك عند دخول وقت كل صلاة بإذن الله — حتى والتطبيق مغلق');
       }
     }
-    await syncNotifications();
+    if (state.notifEnabled && Capacitor.isNativePlatform()) {
+      const exactOk = await ensureExactAlarmPermission();
+      if (!exactOk) toast('تنبيه: بدون «المنبهات الدقيقة» قد يتأخر التنبيه عند إغلاق التطبيق — يمكنك تفعيلها لاحقاً من الزر في الإعدادات');
+    }
+    await syncNotifications(true);
+    refreshNotifPermissionStatuses();
   };
   const nt1 = $('#notif-toggle'); if (nt1) nt1.addEventListener('change', onNotif);
+  const btnExact = $('#btn-exact-settings');
+  if (btnExact) btnExact.addEventListener('click', async () => {
+    if (!Capacitor.isNativePlatform()) { toast('إعداد إذن المنبهات الدقيقة متاح داخل تطبيق أندرويد'); return; }
+    const ok = await ensureExactAlarmPermission();
+    await syncNotifications(true);
+    refreshNotifPermissionStatuses();
+    toast(ok ? 'المنبهات الدقيقة مفعّلة — التنبيهات ستعمل حتى والتطبيق مغلق' : 'لم يُفعَّل إذن المنبهات الدقيقة بعد');
+  });
+  const btnBattery = $('#btn-battery-settings');
+  if (btnBattery) btnBattery.addEventListener('click', async () => {
+    if (!Capacitor.isNativePlatform()) { toast('إعدادات بطارية التطبيق متاحة داخل تطبيق أندرويد'); return; }
+    try {
+      if (!DeviceSettings) throw new Error('no plugin');
+      await DeviceSettings.openBatteryOptimizationSettings();
+    } catch (e) { toast('تعذّر فتح إعدادات البطارية تلقائياً — افتحها يدوياً: إعدادات النظام ← التطبيقات ← إسلام ← البطارية ← دون قيود'); }
+  });
 
   // الأذكار
   $('#adhkar-cats').addEventListener('click', (e) => {
@@ -1840,6 +1905,8 @@ async function init() {
   refreshPrayer(true);
   startTicker();
   tick();
+  // إعادة جدولة مؤكدة عند كل تشغيل — تستعيد أي جدولة فُقدت بإعادة تشغيل الجهاز أو تحديث التطبيق
+  if (state.notifEnabled || (state.alarmsCustom || []).some((a) => a.enabled)) syncNotifications(true);
 
   try {
     await Quran.load();

@@ -22,7 +22,8 @@
       "splashImmersive": true
     },
     "LocalNotifications": {
-      "iconColor": "#e8c766"
+      "iconColor": "#e8c766",
+      "smallIcon": "ic_stat_eslam"
     }
   },
   "webContentsDebuggingEnabled": false
