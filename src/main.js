@@ -9,6 +9,7 @@ import { ADHKAR, TASBEEH, HADITHS, DUAS, NAMES, CITIES, METHODS, RECITERS, TAFSI
 import { PrayerService } from './prayer.js';
 import { Quran } from './quran.js';
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import splashAdhanUrl from './assets/adhan-splash.mp3';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { SplashScreen } from '@capacitor/splash-screen';
 
@@ -114,6 +115,24 @@ function saveCustomSound(dataUrl, name) {
 }
 function getCustomSound() { try { return localStorage.getItem('eslam-custom-sound') || ''; } catch (e) { return ''; } }
 function getCustomSoundName() { try { return localStorage.getItem('eslam-custom-sound-name') || ''; } catch (e) { return ''; } }
+
+/* أذان تركي حقيقي (بصوت أنور دومان) لشاشة البداية — مقصوص من بداية التسجيل، مُدمج داخل التطبيق ويعمل دون إنترنت.
+   المصدر: مجموعة Kiwifu/adhan-mp3 على GitHub (مخصصة للتطبيقات الإسلامية والاستخدام الشخصي) — انظر README وscripts/make_splash_adhan.sh.
+   عند أي فشل في التشغيل نعود تلقائياً للحن الأذان المُركّب برمجياً. */
+let splashAudioEl = null;
+function playSplashAdhan() {
+  try {
+    const a = new Audio(splashAdhanUrl);
+    a.volume = 0.9;
+    splashAudioEl = a;
+    a.addEventListener('error', () => { playAdhanMelody(5000); }, { once: true });
+    const pr = a.play();
+    if (pr) pr.catch(() => { playAdhanMelody(5000); });
+  } catch (e) { playAdhanMelody(5000); }
+}
+function stopSplashAdhan() {
+  try { if (splashAudioEl) { splashAudioEl.pause(); splashAudioEl.removeAttribute('src'); splashAudioEl = null; } } catch (e) {}
+}
 
 function playSoundByChoice(choice) {
   initAudio();
@@ -1504,6 +1523,7 @@ function hideSplash() {
   if (splashHidden) return;
   splashHidden = true;
   stopTone();
+  stopSplashAdhan();
   const sp = $('#splash');
   if (sp) { sp.classList.add('done'); setTimeout(() => { sp.hidden = true; }, 700); }
   if (Capacitor.isNativePlatform()) { try { SplashScreen.hide().catch(() => {}); } catch (e) {} }
@@ -1513,7 +1533,7 @@ function startSplash() {
   if (Capacitor.isNativePlatform()) { try { SplashScreen.hide().catch(() => {}); } catch (e) {} }
   if (!sp) return;
   initAudio();
-  playAdhanMelody(5000);
+  playSplashAdhan();
   sp.addEventListener('click', hideSplash);
   setTimeout(hideSplash, 5000);
 }
