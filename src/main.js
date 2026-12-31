@@ -1,4 +1,10 @@
 import './style.css';
+import '@fontsource/amiri/400.css';
+import '@fontsource/amiri/700.css';
+import '@fontsource/cairo/400.css';
+import '@fontsource/cairo/600.css';
+import '@fontsource/cairo/700.css';
+import '@fontsource/cairo/800.css';
 import { ADHKAR, TASBEEH, HADITHS, DUAS, NAMES, CITIES, METHODS, RECITERS, TAFSIR_EDITIONS, CURRENCIES, PALETTES } from './data.js';
 import { PrayerService } from './prayer.js';
 import { Quran } from './quran.js';
@@ -147,6 +153,7 @@ const defaults = {
   themeMode: null, // 'dark' | 'light' | 'auto' — يُشتق من theme القديم عند عدم وجوده
   reciter: 'ar.alafasy',
   showTranslation: false,
+  eco: true, // توفير البيانات والبطارية: صوت 64kbps + تخزين مؤقت للتلاوة
   prayerSound: 'default', // 'default' | 'built' | 'custom'
   prayerReminders: {
     fajr: { on: true, mins: 10 }, dhuhr: { on: true, mins: 10 },
@@ -182,7 +189,13 @@ function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
 /* حفظ مضمون عند إخفاء التطبيق أو إغلاقه — حتى لا يضيع عدّ الاستغفار والأذكار */
 function bindPersistenceFlush() {
   window.addEventListener('pagehide', save);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { save(); stopTicker(); stopCompassListener(); }
+    else {
+      startTicker(); tick();
+      const qv = $('#view-qibla'); if (qv && qv.classList.contains('active')) startCompassListener();
+    }
+  });
 }
 
 /* تصفير إحصائية «اليوم» فقط عند تغيّر التاريخ — العدّاد الحالي والجولات الكلية محفوظان دائماً */
@@ -270,6 +283,9 @@ function renderPrayerView(c) {
 
 /* العد العكسي كل ثانية + تنبيه عند دخول الوقت (والتطبيق مفتوح) */
 let lastMinute = -1;
+let tickTimer = null;
+function startTicker() { if (!tickTimer) tickTimer = setInterval(tick, 1000); }
+function stopTicker() { if (tickTimer) { clearInterval(tickTimer); tickTimer = null; } }
 function tick() {
   const now = new Date();
   if (prayerInfo && prayerInfo.next) {
@@ -329,13 +345,24 @@ function nextAlarmDate(al) {
   return at;
 }
 
+function notifSignature() {
+  try {
+    return JSON.stringify({
+      e: !!state.notifEnabled, s: state.prayerSound, c: state.cityId, g: state.geo || null,
+      m: state.methodId, md: state.madhab, r: state.prayerReminders,
+      a: (state.alarmsCustom || []).map((a) => [a.id, a.time, a.label, a.sound, a.enabled]),
+    });
+  } catch (e) { return ''; }
+}
 async function syncNotifications() {
   if (!Capacitor.isNativePlatform()) return;
+  const sig = notifSignature();
+  if (sig && sig === state.notifSig) return; // لا تغيير في الإعدادات — إعادة الجدولة تهدر البطارية دون فائدة
   const ids = state.notifIds || [];
   try {
     if (!state.notifEnabled && !(state.alarmsCustom || []).some((a) => a.enabled)) {
       if (ids.length) { try { await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) }); } catch (e) {} }
-      state.notifIds = []; save();
+      state.notifIds = []; state.notifSig = sig; save();
       return;
     }
     const perm = await LocalNotifications.requestPermissions();
@@ -388,7 +415,7 @@ async function syncNotifications() {
         await LocalNotifications.schedule({ notifications: items });
       }
     }
-    state.notifIds = items.map((i) => i.id); save();
+    state.notifIds = items.map((i) => i.id); state.notifSig = sig; save();
   } catch (e) { console.warn('LocalNotifications:', e); }
 }
 
@@ -462,6 +489,7 @@ function showView(name) {
   window.scrollTo({ top: 0 });
   if (name === 'quran' && !quranReady) { quranReady = true; renderSurahList(); }
   if (name === 'qibla') initCompass();
+  else stopCompassListener();
   if (name === 'adhkar') renderAdhkar();
   if (name === 'zakat') renderZakatControls();
   if (name === 'settings') renderSettingsDynamic();
@@ -770,8 +798,35 @@ function tasbeehTap() {
 }
 
 /* ================= القبلة والبوصلة ================= */
-let compassStarted = false;
+let compassListening = false;
+let compassGotHeading = false;
 let currentBearing = null;
+
+function onOrient(e) {
+  if (!$('#view-qibla').classList.contains('active')) return;
+  let heading = null;
+  if (e.webkitCompassHeading != null) heading = e.webkitCompassHeading;
+  else if (e.alpha != null) heading = (360 - e.alpha) % 360;
+  if (heading == null) return;
+  if (!compassGotHeading) {
+    compassGotHeading = true;
+    $('#compass-status').textContent = 'البوصلة تعمل — أدر الهاتف (وهو مستوٍ) حتى يقع مؤشر الكعبة الذهبي في أعلى المؤشر تماماً.';
+  }
+  const rotor = $('#compass-rotor');
+  if (rotor) rotor.setAttribute('transform', `rotate(${-heading} 150 150)`);
+}
+function startCompassListener() {
+  if (compassListening) return;
+  compassListening = true;
+  window.addEventListener('deviceorientationabsolute', onOrient, true);
+  window.addEventListener('deviceorientation', onOrient, true);
+}
+function stopCompassListener() {
+  if (!compassListening) return;
+  compassListening = false;
+  window.removeEventListener('deviceorientationabsolute', onOrient, true);
+  window.removeEventListener('deviceorientation', onOrient, true);
+}
 
 function updateQiblaTexts(c) {
   const city = c || currentCity();
@@ -818,24 +873,7 @@ function buildDialLabels() {
 async function initCompass() {
   buildDialLabels();
   updateQiblaTexts(currentCity());
-  if (compassStarted) return;
-  compassStarted = true;
-  let gotHeading = false;
-  const onOrient = (e) => {
-    if (!$('#view-qibla').classList.contains('active')) return;
-    let heading = null;
-    if (e.webkitCompassHeading != null) heading = e.webkitCompassHeading;
-    else if (e.alpha != null) heading = (360 - e.alpha) % 360;
-    if (heading == null) return;
-    if (!gotHeading) {
-      gotHeading = true;
-      $('#compass-status').textContent = 'البوصلة تعمل — أدر الهاتف (وهو مستوٍ) حتى يقع مؤشر الكعبة الذهبي في أعلى المؤشر تماماً.';
-    }
-    const rotor = $('#compass-rotor');
-    if (rotor) rotor.setAttribute('transform', `rotate(${-heading} 150 150)`);
-  };
-  window.addEventListener('deviceorientationabsolute', onOrient, true);
-  window.addEventListener('deviceorientation', onOrient, true);
+  startCompassListener();
 }
 
 async function enableCompassSensor() {
@@ -938,6 +976,7 @@ function applyAppearance() {
   $$('#palette-grid .palette-btn').forEach((b) => b.classList.toggle('active', b.dataset.palette === state.palette));
   const rng = $('#font-range'); if (rng) rng.value = state.fontSize;
   const tt = $('#trans-toggle'); if (tt) tt.checked = !!state.showTranslation;
+  const ecoEl = $('#eco-toggle'); if (ecoEl) ecoEl.checked = !!state.eco;
 }
 function setThemeMode(m) { state.themeMode = m; state.theme = effectiveTheme(); save(); applyAppearance(); }
 function setTheme(t) { setThemeMode(t); }
@@ -982,23 +1021,78 @@ function highlightPlayingAyah(surahId, ayahNum) {
   const el = $(`#reader-text .ayah[data-ayah="${ayahNum}"]`);
   if (el) {
     el.classList.add('playing');
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
   }
 }
-function playAyah(surahId, ayahNum, mode = 'single') {
+/* التخزين المؤقت للتلاوات: تشغيل دون اتصال بعد أول مرة وتوفير بيانات */
+const AUDIO_CACHE_NAME = 'eslam-audio-v1';
+let playToken = 0;
+let currentObjectUrl = '';
+function effectiveBitrate(rec) { return state.eco ? Math.min(rec.bitrate || 128, 64) : (rec.bitrate || 128); }
+function revokeCurrentObjectUrl() {
+  if (currentObjectUrl) { try { URL.revokeObjectURL(currentObjectUrl); } catch (e) {} currentObjectUrl = ''; }
+}
+async function audioCacheResolve(url) {
+  if (typeof caches === 'undefined' || typeof fetch === 'undefined') return null;
+  try {
+    const cache = await caches.open(AUDIO_CACHE_NAME);
+    const hit = await cache.match(url);
+    if (hit) { const blob = await hit.blob(); return URL.createObjectURL(blob); }
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 9000) : null;
+    let res;
+    try { res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined); }
+    finally { if (timer) clearTimeout(timer); }
+    if (!res || !res.ok) return null;
+    const clone = res.clone();
+    const blob = await res.blob();
+    try {
+      await cache.put(url, clone);
+      const keys = await cache.keys();
+      if (keys.length > 80) {
+        const old = keys.slice(0, keys.length - 60);
+        for (const k of old) { try { await cache.delete(k); } catch (e) {} }
+      }
+    } catch (e) {}
+    return URL.createObjectURL(blob);
+  } catch (e) { return null; }
+}
+function prefetchNextAyah() {
+  if (playMode !== 'surah' || !playState.surah) return;
+  const s = Quran.surah(playState.surah);
+  if (!s || playState.ayah >= s.ayasCount) return;
+  const rec = reciterById(state.reciter);
+  const url = ayahAudioUrl(rec, playState.surah, playState.ayah + 1, effectiveBitrate(rec));
+  audioCacheResolve(url).then((u) => { if (u) { try { URL.revokeObjectURL(u); } catch (e) {} } }).catch(() => {});
+}
+async function playAyah(surahId, ayahNum, mode = 'single') {
   stopSpeech();
   playMode = mode;
-  playState = { surah: surahId, ayah: ayahNum };
-  audioFallbackStage = 0;
+  const token = ++playToken;
   const rec = reciterById(state.reciter);
+  const bitrate = effectiveBitrate(rec);
+  playState = { surah: surahId, ayah: ayahNum, bitrate };
+  audioFallbackStage = 0;
   const a = ensureAudio();
   try { a.pause(); } catch (e) {}
-  a.src = ayahAudioUrl(rec, surahId, ayahNum);
-  const pr = a.play();
-  if (pr) pr.catch(() => { toast('تعذّر تشغيل التلاوة — تحقق من الاتصال بالإنترنت'); hidePlayer(); });
+  revokeCurrentObjectUrl();
   showPlayer(surahId, ayahNum, rec);
   highlightPlayingAyah(surahId, ayahNum);
   readerAyah = ayahNum;
+  const url = ayahAudioUrl(rec, surahId, ayahNum, bitrate);
+  try {
+    const objectUrl = await audioCacheResolve(url);
+    if (token !== playToken) { if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (e) {} } return; }
+    if (objectUrl) { currentObjectUrl = objectUrl; a.src = objectUrl; }
+    else a.src = url;
+    const pr = a.play();
+    if (pr) pr.catch(() => { if (token === playToken) { toast('تعذّر تشغيل التلاوة — تحقق من الاتصال بالإنترنت'); hidePlayer(); } });
+    prefetchNextAyah();
+  } catch (e) {
+    if (token === playToken) {
+      try { a.src = url; const pr2 = a.play(); if (pr2) pr2.catch(() => {}); } catch (e2) {}
+    }
+  }
 }
 function onAudioEnded() {
   if (playMode === 'surah') {
@@ -1010,16 +1104,20 @@ function onAudioEnded() {
 }
 function onAudioError() {
   if (!audioEl || !playState.surah) return;
+  revokeCurrentObjectUrl();
   const rec = reciterById(state.reciter);
   if (audioFallbackStage === 0) {
     audioFallbackStage = 1;
-    audioEl.src = ayahAudioUrl(rec, playState.surah, playState.ayah, rec.bitrate === 128 ? 64 : 128);
+    const alt = playState.bitrate === 64 ? 128 : 64;
+    playState.bitrate = alt;
+    audioEl.src = ayahAudioUrl(rec, playState.surah, playState.ayah, alt);
     const pr = audioEl.play(); if (pr) pr.catch(() => onAudioError());
     return;
   }
   if (audioFallbackStage === 1 && rec.id !== 'ar.alafasy') {
     audioFallbackStage = 2;
-    audioEl.src = ayahAudioUrl(RECITERS[0], playState.surah, playState.ayah, 128);
+    playState.bitrate = state.eco ? 64 : 128;
+    audioEl.src = ayahAudioUrl(RECITERS[0], playState.surah, playState.ayah, playState.bitrate);
     const pr = audioEl.play(); if (pr) pr.catch(() => onAudioError());
     return;
   }
@@ -1027,6 +1125,8 @@ function onAudioError() {
   setPlayerToggleIcon(false);
 }
 function stopAudio() {
+  playToken++;
+  revokeCurrentObjectUrl();
   try { if (audioEl) { audioEl.pause(); audioEl.removeAttribute('src'); audioEl.load(); } } catch (e) {}
   playState = { surah: 0, ayah: 0 };
   $$('#reader-text .ayah.playing').forEach((e) => e.classList.remove('playing'));
@@ -1428,6 +1528,11 @@ function wireEvents() {
     state.showTranslation = e.target.checked; save(); applyAppearance();
     if (readerSurah && !$('#reader').hidden) { const st = $('#reader-body').scrollTop; await openReader(readerSurah.id, readerAyah); $('#reader-body').scrollTop = st; }
   });
+  const ecoToggleEl = $('#eco-toggle');
+  if (ecoToggleEl) ecoToggleEl.addEventListener('change', (e) => {
+    state.eco = e.target.checked; save();
+    toast(state.eco ? 'وضع التوفير مفعّل: صوت أخف وتخزين مؤقت للتلاوة' : 'أُلغي وضع التوفير: جودة صوت أعلى');
+  });
 
   // القرآن
   $('#quran-search').addEventListener('input', onQuranSearch);
@@ -1733,7 +1838,7 @@ async function init() {
   buildDialLabels();
 
   refreshPrayer(true);
-  setInterval(tick, 1000);
+  startTicker();
   tick();
 
   try {

@@ -4,7 +4,8 @@
   "webDir": "dist",
   "backgroundColor": "#0b3d2e",
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "https",
+    "cleartext": false
   },
   "android": {
     "allowMixedContent": false
@@ -23,5 +24,6 @@
     "LocalNotifications": {
       "iconColor": "#e8c766"
     }
-  }
+  },
+  "webContentsDebuggingEnabled": false
 }

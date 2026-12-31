@@ -16,6 +16,8 @@
     "@capacitor/core": "^7.0.0",
     "@capacitor/local-notifications": "^7.0.0",
     "@capacitor/splash-screen": "^7.0.5",
+    "@fontsource/amiri": "^6.0.1",
+    "@fontsource/cairo": "^6.0.0",
     "adhan": "^4.4.6"
   },
   "devDependencies": {
