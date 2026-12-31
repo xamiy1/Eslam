@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b3d2e" />
-  <meta name="description" content="إسلام — القرآن الكريم، مواقيت الصلاة، الأذكار، المسبحة، اتجاه القبلة وأسماء الله الحسنى. تطبيق يعمل دون اتصال." />
+  <meta name="description" content="إسلام — القرآن الكريم مع التلاوة والترجمة والتفسير، مواقيت الصلاة والتنبيهات، الأذكار، السبحة، القبلة، حاسبة الزكاة وأسماء الله الحسنى." />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,13 +12,29 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <title>إسلام — القرآن والصلاة والأذكار</title>
 </head>
-<body data-theme="dark">
+<body data-theme="dark" data-palette="emerald" data-pattern="stars">
+  <!-- شاشة البداية -->
+  <div id="splash" role="dialog" aria-label="شاشة البداية">
+    <div class="splash-inner">
+      <div class="splash-mark">
+        <svg viewBox="0 0 48 48" width="92" height="92"><path fill="#e8c766" d="M24 3l4.9 12.1L41 10l-5.1 12.1L48 24l-12.1 1.9L41 38l-12.1-5.1L24 45l-4.9-12.1L7 38l5.1-12.1L0 24l12.1-1.9L7 10l12.1 5.1z"/><circle cx="24" cy="24" r="6.5" fill="#0b3d2e"/><path fill="#e8c766" d="M27.5 19.5a5.2 5.2 0 1 0 3 7.6 6.4 6.4 0 0 1-3-7.6z"/></svg>
+      </div>
+      <h1 class="splash-name">إِسْلام</h1>
+      <p class="splash-basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>
+      <div class="splash-bar-wrap"><div class="splash-bar" id="splash-bar"></div></div>
+      <p class="splash-hint">اضغط في أي مكان للتخطي</p>
+    </div>
+  </div>
+
   <div id="app">
     <!-- الترويسة -->
     <header class="app-header">
+      <button class="icon-btn" id="btn-menu" aria-label="القائمة الجانبية">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+      </button>
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" width="30" height="30"><path fill="#e8c766" d="M24 3l4.9 12.1L41 10l-5.1 12.1L48 24l-12.1 1.9L41 38l-12.1-5.1L24 45l-4.9-12.1L7 38l5.1-12.1L0 24l12.1-1.9L7 10l12.1 5.1z" transform="translate(0,0) scale(0.98)"/><circle cx="24" cy="24" r="6.5" fill="#0b3d2e"/><path fill="#e8c766" d="M27.5 19.5a5.2 5.2 0 1 0 3 7.6 6.4 6.4 0 0 1-3-7.6z"/></svg>
+          <svg viewBox="0 0 48 48" width="30" height="30"><path fill="#e8c766" d="M24 3l4.9 12.1L41 10l-5.1 12.1L48 24l-12.1 1.9L41 38l-12.1-5.1L24 45l-4.9-12.1L7 38l5.1-12.1L0 24l12.1-1.9L7 10l12.1 5.1z"/><circle cx="24" cy="24" r="6.5" fill="#0b3d2e"/><path fill="#e8c766" d="M27.5 19.5a5.2 5.2 0 1 0 3 7.6 6.4 6.4 0 0 1-3-7.6z"/></svg>
         </div>
         <div>
           <h1 class="brand-name">إِسْلام</h1>
@@ -29,6 +45,34 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
     </header>
+
+    <!-- القائمة الجانبية المنزلقة -->
+    <div class="drawer-overlay" id="drawer-overlay" hidden></div>
+    <aside class="drawer" id="drawer" aria-label="القائمة الجانبية">
+      <div class="drawer-head">
+        <div class="brand-mark small">
+          <svg viewBox="0 0 48 48" width="26" height="26"><path fill="#e8c766" d="M24 3l4.9 12.1L41 10l-5.1 12.1L48 24l-12.1 1.9L41 38l-12.1-5.1L24 45l-4.9-12.1L7 38l5.1-12.1L0 24l12.1-1.9L7 10l12.1 5.1z"/><circle cx="24" cy="24" r="6.5" fill="#0b3d2e"/></svg>
+        </div>
+        <div>
+          <b class="drawer-title">إِسْلام</b>
+          <small>﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾</small>
+        </div>
+        <button class="icon-btn small" id="drawer-close" aria-label="إغلاق القائمة">✕</button>
+      </div>
+      <nav class="drawer-nav" id="drawer-nav">
+        <button data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg><span>الرئيسية</span></button>
+        <button data-nav="quran"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-1.8-1.4-4-2-8-2v14c4 0 6.2.6 8 2 1.8-1.4 4-2 8-2V4c-4 0-6.2.6-8 2z"/><path d="M12 6v14"/></svg><span>القرآن الكريم</span></button>
+        <button data-nav="prayer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>مواقيت الصلاة والتنبيهات</span></button>
+        <button data-nav="adhkar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.6-7-10a4.6 4.6 0 0 1 7-3.9A4.6 4.6 0 0 1 19 11c0 5.4-7 10-7 10z"/></svg><span>الأذكار</span></button>
+        <button data-nav="tasbeeh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="9" stroke-width="3.2" stroke-dasharray="0.1 4.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span>السبحة الإلكترونية</span></button>
+        <button data-nav="qibla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5 13.2 13.2 8.5 15.5 10.8 10.8z"/></svg><span>بوصلة القبلة</span></button>
+        <button data-nav="zakat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/></svg><span>حاسبة الزكاة</span></button>
+        <button data-nav="names"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2l2.2 4.8L19.2 5l-1.8 5L22 12l-4.6 2 1.8 5-5-1.8L12 22l-2.2-4.8L4.8 19l1.8-5L2 12l4.6-2L4.8 5l5 1.8z"/></svg><span>أسماء الله الحسنى</span></button>
+        <button data-nav="hadith"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg><span>الأحاديث والأدعية</span></button>
+        <button data-nav="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1.5 14h5M9.5 8h5M17.5 16h5"/></svg><span>الإعدادات</span></button>
+      </nav>
+      <p class="drawer-foot">إسلام — صدقة جارية<br/><small id="drawer-version">الإصدار 1.0.0</small></p>
+    </aside>
 
     <main id="main">
       <!-- ===== الرئيسية ===== -->
@@ -44,6 +88,10 @@
             <p class="hero-city" id="hero-city">—</p>
           </div>
           <div class="prayer-chips" id="home-prayer-chips"></div>
+          <div class="ramadan-chip" id="ramadan-chip" hidden>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="#e8c766"><path d="M20.6 14.5A8.8 8.8 0 0 1 9.5 3.4a8.8 8.8 0 1 0 11.1 11.1z"/></svg>
+            <span id="ramadan-text">رمضان</span>
+          </div>
         </div>
 
         <div id="home-resume"></div>
@@ -104,14 +152,6 @@
             <button class="seg-tab active" data-madhab="Shafi">شافعي / مالكي / حنبلي</button>
             <button class="seg-tab" data-madhab="Hanafi">حنفي</button>
           </div>
-
-          <div class="setting-row">
-            <div>
-              <strong>تنبيهات الصلاة</strong>
-              <small>إشعار عند دخول وقت كل صلاة (في التطبيق المثبت)</small>
-            </div>
-            <label class="switch"><input type="checkbox" id="notif-toggle" /><span></span></label>
-          </div>
         </div>
 
         <div class="card prayer-times-card">
@@ -121,6 +161,12 @@
           </div>
           <ul class="prayer-times" id="prayer-times-list"></ul>
           <p class="hint" id="qibla-info">—</p>
+        </div>
+
+        <div class="card">
+          <h4 class="card-title">تنبيهات الصلاة والمنبّه</h4>
+          <p class="hint" id="prayer-reminder-summary">—</p>
+          <button class="btn btn-ghost btn-block" data-nav="settings">ضبط الأصوات والمنبّهات والتذكير قبل الصلاة ←</button>
         </div>
         <button class="btn btn-ghost btn-block" data-nav="qibla">اتجه إلى بوصلة القبلة ←</button>
       </section>
@@ -160,48 +206,99 @@
           <button class="seg-tab" data-target="0">∞</button>
         </div>
         <p class="tasbeeh-stats">المجموع اليوم: <strong id="tasbeeh-total">0</strong> • الجولات المكتملة: <strong id="tasbeeh-rounds">0</strong></p>
-        <p class="hint">اضغط على الدائرة للتسبيح — سيهتز الهاتف عند إتمام الهدف</p>
-        <button class="btn btn-ghost btn-block" id="tasbeeh-reset">تصفير العدّاد</button>
+        <p class="hint">اضغط على الدائرة للتسبيح — سيهتز الهاتف عند إتمام الهدف. يُحفظ عدّادك تلقائياً على جهازك.</p>
+        <button class="btn btn-ghost btn-block" id="tasbeeh-reset">تصفير العدّاد الحالي</button>
       </section>
 
-      <!-- ===== المزيد ===== -->
-      <section class="view" id="view-more">
-        <div class="quick-grid" id="more-grid"></div>
-        <h3 class="section-title">الإعدادات</h3>
-        <div class="card">
-          <div class="setting-row">
-            <div><strong>المظهر الليلي</strong><small>واجهة داكنة مريحة للعين</small></div>
-            <label class="switch"><input type="checkbox" id="theme-toggle" /><span></span></label>
-          </div>
-          <div class="setting-row">
-            <div><strong>حجم خط المصحف</strong><small id="font-size-label">متوسط</small></div>
-            <div class="font-controls">
-              <button class="icon-btn small" id="font-minus" aria-label="تصغير الخط">A−</button>
-              <button class="icon-btn small" id="font-plus" aria-label="تكبير الخط">A+</button>
+      <!-- ===== حاسبة الزكاة ===== -->
+      <section class="view" id="view-zakat">
+        <div class="seg-tabs" id="zakat-tabs">
+          <button class="seg-tab active" data-zakat-tab="money">الأموال والمدّخرات</button>
+          <button class="seg-tab" data-zakat-tab="agri">الزروع والثمار</button>
+          <button class="seg-tab" data-zakat-tab="livestock">الماشية</button>
+        </div>
+
+        <div id="zakat-panel-money">
+          <div class="card">
+            <label class="field-label" for="z-currency">العملة</label>
+            <select id="z-currency" class="select"></select>
+
+            <span class="field-label">نوع النصاب</span>
+            <div class="seg-tabs" id="z-nisab-tabs">
+              <button class="seg-tab active" data-nisab="gold">ذهب (85 غراماً)</button>
+              <button class="seg-tab" data-nisab="silver">فضة (595 غراماً)</button>
+            </div>
+
+            <div class="form-grid">
+              <div>
+                <label class="field-label" for="z-gold-price">سعر غرام الذهب</label>
+                <input id="z-gold-price" class="input-num" type="number" inputmode="decimal" min="0" placeholder="مثال: 70" />
+              </div>
+              <div>
+                <label class="field-label" for="z-silver-price">سعر غرام الفضة</label>
+                <input id="z-silver-price" class="input-num" type="number" inputmode="decimal" min="0" placeholder="مثال: 0.9" />
+              </div>
+            </div>
+            <p class="nisab-line">قيمة النصاب: <strong id="z-nisab-value">—</strong></p>
+
+            <label class="check-row"><input type="checkbox" id="z-hawl" checked /> حالَ الحول على المال (مرّت عليه سنة قمرية)</label>
+
+            <h4 class="card-title">أموالك الزكوية</h4>
+            <div class="form-grid">
+              <div><label class="field-label" for="z-cash">النقود والرصيد البنكي</label><input id="z-cash" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="z-stocks">الأسهم والصناديق الاستثمارية</label><input id="z-stocks" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="z-gold-grams">الذهب (عدد الغرامات)</label><input id="z-gold-grams" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="z-gold-value">قيمة الذهب (إن لم تُدخل الغرامات)</label><input id="z-gold-value" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="z-silver-grams">الفضة (عدد الغرامات)</label><input id="z-silver-grams" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="z-silver-value">قيمة الفضة (إن لم تُدخل الغرامات)</label><input id="z-silver-value" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="z-trade">بضائع التجارة (قيمتها الحالية)</label><input id="z-trade" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="z-receivables">ديون لك على الناس تُرجى سدادها</label><input id="z-receivables" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="z-estate">عقارات للتجارة (بيع/شراء)</label><input id="z-estate" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="z-debts">ديون عليك تُسدَّد الآن</label><input id="z-debts" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+            </div>
+
+            <div class="zakat-result">
+              <div><span>مجموع الأموال</span><strong id="z-total-assets">0</strong></div>
+              <div><span>الوعاء الزكوي (بعد الديون)</span><strong id="z-zakatable">0</strong></div>
+              <p class="due-big">الزكاة الواجبة (2.5%): <strong id="z-due">0</strong></p>
+              <p class="hint" id="z-status">—</p>
             </div>
           </div>
-          <div class="setting-row">
-            <div><strong>تنبيهات الصلاة</strong><small>إشعارات بأوقات الصلوات</small></div>
-            <label class="switch"><input type="checkbox" id="notif-toggle-2" /><span></span></label>
+        </div>
+
+        <div id="zakat-panel-agri" hidden>
+          <div class="card">
+            <div class="form-grid">
+              <div><label class="field-label" for="ag-weight">كمية المحصول (كيلوغرام)</label><input id="ag-weight" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+              <div><label class="field-label" for="ag-price">سعر الكيلوغرام</label><input id="ag-price" class="input-num" type="number" inputmode="decimal" min="0" /></div>
+            </div>
+            <span class="field-label">طريقة الريّ</span>
+            <div class="seg-tabs" id="ag-irrigation-tabs">
+              <button class="seg-tab active" data-ag-rate="10">بالمطر (العُشر 10%)</button>
+              <button class="seg-tab" data-ag-rate="5">بآلات (نصف العشر 5%)</button>
+              <button class="seg-tab" data-ag-rate="7.5">مختلط (7.5%)</button>
+            </div>
+            <div class="zakat-result"><p class="due-big">زكاة الزرع: <strong id="ag-result">—</strong></p><p class="hint" id="ag-status">النصاب الشرعي للمحصول: 653 كيلوغراماً تقريباً (5 أوسق).</p></div>
           </div>
-          <button class="btn btn-danger-ghost btn-block" id="btn-reset-data">حذف كل التقدم والعلامات</button>
         </div>
-        <h3 class="section-title">عن التطبيق</h3>
-        <div class="card about-card">
-          <p><strong>إسلام (Eslam)</strong> — تطبيق إسلامي متكامل يعمل دون اتصال بالإنترنت.</p>
-          <ul>
-            <li>القرآن الكريم كاملاً (114 سورة) بنصّ عثماني عن مصحف المدينة (مشروع Tanzil).</li>
-            <li>مواقيت الصلاة تحسب فلكياً على جهازك بمكتبة Adhan.</li>
-            <li>أذكار الصباح والمساء وبعد الصلاة وقبل النوم، ومسبحة إلكترونية.</li>
-            <li>بوصلة القبلة، أسماء الله الحسنى 99، أحاديث وأدعية مأثورة.</li>
-          </ul>
-          <p class="hint" id="app-version">الإصدار 1.0.0</p>
+
+        <div id="zakat-panel-livestock" hidden>
+          <div class="card">
+            <div class="form-grid">
+              <div><label class="field-label" for="lv-sheep">الغنم (أغنام وماعز)</label><input id="lv-sheep" class="input-num" type="number" inputmode="numeric" min="0" /></div>
+              <div><label class="field-label" for="lv-cattle">البقر</label><input id="lv-cattle" class="input-num" type="number" inputmode="numeric" min="0" /></div>
+              <div><label class="field-label" for="lv-camels">الإبل</label><input id="lv-camels" class="input-num" type="number" inputmode="numeric" min="0" /></div>
+            </div>
+            <div class="zakat-result"><p class="due-big">الواجب إخراجه</p><p id="lv-result" class="lv-result">—</p></div>
+            <p class="hint">جداول الأنصبة الشرعية الشائعة للزكاة في الماشية السائمة. الحساب تقديري للمساعدة ولا يغني عن سؤال أهل العلم بحسب حال ماشيتك.</p>
+          </div>
         </div>
+        <p class="hint">حاسبة تقديرية بناءً على أوزان النصاب الشرعية المعروفة؛ تحقّق من الأسعار والنيّة والحول، واسأل أهل العلم عند الشك.</p>
       </section>
 
       <!-- ===== القبلة ===== -->
       <section class="view" id="view-qibla">
-        <button class="btn btn-ghost btn-sm back-btn" data-nav="more">→ رجوع</button>
+        <button class="btn btn-ghost btn-sm back-btn" data-nav="home">→ رجوع</button>
         <div class="card compass-card">
           <div class="compass" id="compass-dial">
             <svg viewBox="0 0 300 300" class="compass-svg">
@@ -230,7 +327,7 @@
 
       <!-- ===== أسماء الله الحسنى ===== -->
       <section class="view" id="view-names">
-        <button class="btn btn-ghost btn-sm back-btn" data-nav="more">→ رجوع</button>
+        <button class="btn btn-ghost btn-sm back-btn" data-nav="home">→ رجوع</button>
         <h3 class="section-title center-title">أسماء الله الحسنى (99)</h3>
         <div class="search-box">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
@@ -241,42 +338,109 @@
 
       <!-- ===== الأحاديث ===== -->
       <section class="view" id="view-hadith">
-        <button class="btn btn-ghost btn-sm back-btn" data-nav="more">→ رجوع</button>
+        <button class="btn btn-ghost btn-sm back-btn" data-nav="home">→ رجوع</button>
         <div class="seg-tabs" id="hadith-tabs">
           <button class="seg-tab active" data-tab="hadith">أحاديث نبوية</button>
           <button class="seg-tab" data-tab="duas">أدعية مأثورة</button>
         </div>
         <div id="hadith-list"></div>
       </section>
-    </main>
 
-    <!-- شريط التنقل السفلي -->
-    <nav class="bottom-nav" id="bottom-nav">
-      <button data-nav="home" class="active">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
-        <span>الرئيسية</span>
-      </button>
-      <button data-nav="quran">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-1.8-1.4-4-2-8-2v14c4 0 6.2.6 8 2 1.8-1.4 4-2 8-2V4c-4 0-6.2.6-8 2z"/><path d="M12 6v14"/></svg>
-        <span>القرآن</span>
-      </button>
-      <button data-nav="prayer">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
-        <span>الصلاة</span>
-      </button>
-      <button data-nav="adhkar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.6-7-10a4.6 4.6 0 0 1 7-3.9A4.6 4.6 0 0 1 19 11c0 5.4-7 10-7 10z"/></svg>
-        <span>الأذكار</span>
-      </button>
-      <button data-nav="tasbeeh">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="9" stroke-width="3.2" stroke-dasharray="0.1 4.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
-        <span>السبحة</span>
-      </button>
-      <button data-nav="more">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
-        <span>المزيد</span>
-      </button>
-    </nav>
+      <!-- ===== الإعدادات ===== -->
+      <section class="view" id="view-settings">
+        <h3 class="section-title" style="margin-top:4px">المظهر والألوان</h3>
+        <div class="card">
+          <span class="field-label">الوضع الليلي / النهاري</span>
+          <div class="seg-tabs" id="theme-mode-tabs">
+            <button class="seg-tab active" data-thememode="dark">ليلي</button>
+            <button class="seg-tab" data-thememode="light">نهاري</button>
+            <button class="seg-tab" data-thememode="auto">تلقائي</button>
+          </div>
+          <span class="field-label">لوحة الألوان</span>
+          <div class="palette-grid" id="palette-grid"></div>
+          <span class="field-label">خلفية وزخارف</span>
+          <div class="seg-tabs" id="pattern-tabs">
+            <button class="seg-tab active" data-pattern-val="stars">نجوم إسلامية</button>
+            <button class="seg-tab" data-pattern-val="arches">أقواس</button>
+            <button class="seg-tab" data-pattern-val="none">بدون زخارف</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>حجم خط المصحف</strong><small id="font-size-label">متوسط</small></div>
+            <div class="font-controls">
+              <button class="icon-btn small" id="font-minus" aria-label="تصغير الخط">A−</button>
+              <button class="icon-btn small" id="font-plus" aria-label="تكبير الخط">A+</button>
+            </div>
+          </div>
+          <label class="field-label" for="font-range">ضبط دقيق لحجم الخط</label>
+          <input type="range" id="font-range" min="19" max="40" step="1" class="range-input" />
+        </div>
+
+        <h3 class="section-title">التلاوة الصوتية والقراءة</h3>
+        <div class="card">
+          <label class="field-label" for="reciter-select">القارئ الافتراضي (لتشغيل الآيات صوتياً)</label>
+          <select id="reciter-select" class="select"></select>
+          <div class="setting-row">
+            <div><strong>الترجمة الإنجليزية</strong><small>إظهار ترجمة المعاني تحت كل آية في المصحف</small></div>
+            <label class="switch"><input type="checkbox" id="trans-toggle" /><span></span></label>
+          </div>
+          <p class="hint">التفسير بالضغط المطوّل على أي آية. الترجمة المدمجة: ترجمة شاكر (M.H. Shakir) وتعمل دون اتصال؛ والتلاوات الصوتية تُبثّ من شبكة AlQuranCloud وتحتاج اتصالاً.</p>
+        </div>
+
+        <h3 class="section-title">المنبّهات والتنبيهات</h3>
+        <div class="card">
+          <div class="setting-row">
+            <div><strong>تنبيهات الصلاة</strong><small>تذكير قبل كل صلاة بالمدة التي تختارها لكل صلاة</small></div>
+            <label class="switch"><input type="checkbox" id="notif-toggle" /><span></span></label>
+          </div>
+          <label class="field-label" for="prayer-sound-select">صوت تنبيه الصلاة</label>
+          <select id="prayer-sound-select" class="select">
+            <option value="default">صوت النظام الافتراضي</option>
+            <option value="built">نغمة الأذان المدمجة بالتطبيق</option>
+            <option value="custom">صوت من جهازي (يُشغَّل عند فتح التطبيق)</option>
+          </select>
+          <div class="custom-sound-box">
+            <label class="btn btn-ghost btn-sm" for="custom-sound-input">اختر ملفاً صوتياً من جهازك</label>
+            <input type="file" id="custom-sound-input" accept="audio/*" hidden />
+            <button class="btn btn-ghost btn-sm" id="custom-sound-clear" hidden>إزالة الصوت</button>
+            <p class="hint" id="custom-sound-status">لم تختر صوتاً مخصصاً بعد. (الإشعارات والشاشة مغلقة تستخدم النغمة المدمجة أو صوت النظام حسب اختيارك)</p>
+          </div>
+          <h4 class="card-title">التذكير قبل كل صلاة</h4>
+          <div id="reminder-rows"></div>
+        </div>
+
+        <div class="card">
+          <h4 class="card-title">منبّه شخصي</h4>
+          <div class="form-grid">
+            <div><label class="field-label" for="alarm-time">الوقت</label><input type="time" id="alarm-time" class="input-num" /></div>
+            <div><label class="field-label" for="alarm-label">العنوان</label><input type="text" id="alarm-label" class="input-num" placeholder="مثال: أذكار الصباح" /></div>
+          </div>
+          <label class="field-label" for="alarm-sound">صوت المنبّه</label>
+          <select id="alarm-sound" class="select">
+            <option value="default">نغمة الجهاز الافتراضية</option>
+            <option value="built">نغمة الأذان المدمجة</option>
+            <option value="custom">الصوت المخصص من جهازي</option>
+          </select>
+          <button class="btn btn-gold btn-block" id="alarm-add">إضافة المنبّه</button>
+          <div id="alarms-list" class="alarms-list"></div>
+        </div>
+
+        <h3 class="section-title">البيانات</h3>
+        <div class="card">
+          <button class="btn btn-danger-ghost btn-block" id="btn-reset-data">حذف كل التقدم والعلامات والإعدادات</button>
+        </div>
+
+        <h3 class="section-title">عن التطبيق</h3>
+        <div class="card about-card">
+          <p><strong>إسلام (Eslam)</strong> — تطبيق إسلامي متكامل يعمل دون اتصال (عدا التلاوات والتفسير المباشر).</p>
+          <ul>
+            <li>القرآن الكريم كاملاً بنص عثماني (مشروع Tanzil) مع ترجمة إنجليزية وتفسير بالضغط المطوّل وتلاوات بأصوات كبار القرّاء.</li>
+            <li>مواقيت الصلاة تحسب فلكياً على جهازك بمكتبة Adhan، مع تنبيهات مخصصة ومنبّه شخصي.</li>
+            <li>أذكار ومسبحة محفوظة تلقائياً، بوصلة قبلة، حاسبة زكاة شاملة للعملات والزرع والماشية، وأسماء الله الحسنى.</li>
+          </ul>
+          <p class="hint" id="app-version">الإصدار 1.0.0</p>
+        </div>
+      </section>
+    </main>
   </div>
 
   <!-- قارئ السورة -->
@@ -290,15 +454,19 @@
         <small id="reader-surah-meta"></small>
       </div>
       <button class="icon-btn" id="reader-bookmark" aria-label="حفظ علامة"></button>
+      <button class="icon-btn" id="reader-prev" aria-label="السورة السابقة" title="السورة السابقة">‹</button>
+      <button class="icon-btn" id="reader-next" aria-label="السورة التالية" title="السورة التالية">›</button>
     </header>
     <div class="reader-toolbar">
-      <button class="btn btn-ghost btn-sm" id="reader-prev">‹ السورة السابقة</button>
+      <button class="btn btn-gold btn-sm" id="reader-play">▶ استمع للسورة</button>
+      <button class="btn btn-ghost btn-sm" id="reader-translate-btn">EN الترجمة</button>
+      <button class="btn btn-ghost btn-sm" id="reader-select-btn">تحديد آيات</button>
       <span class="font-controls">
         <button class="icon-btn small" id="reader-font-minus">A−</button>
         <button class="icon-btn small" id="reader-font-plus">A+</button>
       </span>
-      <button class="btn btn-ghost btn-sm" id="reader-next">السورة التالية ›</button>
     </div>
+    <div class="reader-hint" id="reader-hint">اضغط أي آية لعرض خياراتها، واضغط مطولاً على الآية لفتح تفسيرها، أو فعّل «تحديد آيات» لتحديد نطاق ثم تفسيره دفعة واحدة.</div>
     <div class="reader-body" id="reader-body">
       <p class="bismillah" id="reader-bismillah"></p>
       <div class="mushaf-text quran-text" id="reader-text"></div>
@@ -309,13 +477,32 @@
     </div>
     <div class="ayah-actions" id="ayah-actions" hidden>
       <span id="ayah-actions-label"></span>
-      <button class="btn btn-gold btn-sm" id="ayah-copy">نسخ الآية</button>
+      <button class="btn btn-gold btn-sm" id="ayah-play">▶ الآية</button>
+      <button class="btn btn-ghost btn-sm" id="ayah-tafsir">تفسير</button>
+      <button class="btn btn-ghost btn-sm" id="ayah-copy">نسخ</button>
       <button class="btn btn-ghost btn-sm" id="ayah-bookmark">علامة</button>
       <button class="btn btn-ghost btn-sm" id="ayah-close">إغلاق</button>
     </div>
+    <div class="selection-bar" id="selection-bar" hidden>
+      <span id="selection-label"></span>
+      <button class="btn btn-gold btn-sm" id="selection-tafsir">تفسير المحدد</button>
+      <button class="btn btn-ghost btn-sm" id="selection-cancel">إلغاء التحديد</button>
+    </div>
+    <div class="audio-player" id="audio-player" hidden>
+      <div class="player-info">
+        <strong id="player-title">—</strong>
+        <small id="player-sub">—</small>
+      </div>
+      <div class="player-controls">
+        <button class="icon-btn small" id="player-prev" aria-label="الآية السابقة">⏮</button>
+        <button class="icon-btn" id="player-toggle" aria-label="تشغيل / إيقاف مؤقت">⏸</button>
+        <button class="icon-btn small" id="player-next" aria-label="الآية التالية">⏭</button>
+        <button class="icon-btn small" id="player-stop" aria-label="إيقاف">⏹</button>
+      </div>
+    </div>
   </div>
 
-  <!-- نافذة سفلية -->
+  <!-- النافذة السفلية -->
   <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
   <div class="sheet" id="sheet" hidden>
     <div class="sheet-handle"></div>

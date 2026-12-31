@@ -241,3 +241,67 @@ export const METHODS = [
   { id: 'Singapore', name: 'سنغافورة وماليزيا', desc: 'الفجر 20° — العشاء 18°' },
   { id: 'Tehran', name: 'طهران', desc: 'معهد الجيوفيزياء — جامعة طهران' },
 ];
+
+/* ============ القرّاء (تلاوات صوتية عبر شبكة القرآن السحابية AlQuranCloud CDN) ============ */
+export const RECITERS = [
+  { id: 'ar.alafasy', name: 'مشاري راشد العفاسي', bitrate: 128 },
+  { id: 'ar.husary', name: 'محمود خليل الحصري — مرتل', bitrate: 128 },
+  { id: 'ar.husarymujawwad', name: 'محمود خليل الحصري — مجود', bitrate: 128 },
+  { id: 'ar.mahermuaiqly', name: 'ماهر المعيقلي', bitrate: 128 },
+  { id: 'ar.hudhaify', name: 'علي الحذيفي', bitrate: 128 },
+  { id: 'ar.ibrahimakhbar', name: 'إبراهيم الأخضر', bitrate: 128 },
+  { id: 'ar.ahmedajamy', name: 'أحمد بن علي العجمي', bitrate: 128 },
+  { id: 'ar.minshawi', name: 'محمد صديق المنشاوي — مرتل', bitrate: 128 },
+  { id: 'ar.minshawimujawwad', name: 'محمد صديق المنشاوي — مجود', bitrate: 128 },
+  { id: 'ar.abdulbasitmurattal', name: 'عبد الباسط عبد الصمد — مرتل', bitrate: 128 },
+  { id: 'ar.abdulbasitmujawwad', name: 'عبد الباسط عبد الصمد — مجود', bitrate: 128 },
+  { id: 'ar.azizalili', name: 'عزيز عليلي', bitrate: 128 },
+  { id: 'ar.hanirifai', name: 'هاني الرفاعي', bitrate: 128 },
+  { id: 'ar.saoodshuraym', name: 'سعود الشريم', bitrate: 64 },
+  { id: 'ar.shaatree', name: 'أبو بكر الشاطري', bitrate: 128 },
+  { id: 'ar.parhizgar', name: 'شهريار برهيزكار', bitrate: 128 },
+];
+
+/* ============ إصدارات التفسير (عبر AlQuranCloud API) ============ */
+export const TAFSIR_EDITIONS = [
+  { id: 'ar.muyassar', name: 'التفسير الميسّر' },
+  { id: 'ar.jalalayn', name: 'تفسير الجلالين' },
+];
+
+/* ============ عملات حاسبة الزكاة ============ */
+export const CURRENCIES = [
+  { code: 'EUR', name: 'يورو', symbol: '€' },
+  { code: 'USD', name: 'دولار أمريكي', symbol: '$' },
+  { code: 'GBP', name: 'جنيه إسترليني', symbol: '£' },
+  { code: 'CHF', name: 'فرنك سويسري', symbol: 'CHF' },
+  { code: 'CAD', name: 'دولار كندي', symbol: '$' },
+  { code: 'AUD', name: 'دولار أسترالي', symbol: '$' },
+  { code: 'SEK', name: 'كرونة سويدية', symbol: 'kr' },
+  { code: 'SAR', name: 'ريال سعودي', symbol: 'ر.س' },
+  { code: 'AED', name: 'درهم إماراتي', symbol: 'د.إ' },
+  { code: 'KWD', name: 'دينار كويتي', symbol: 'د.ك' },
+  { code: 'QAR', name: 'ريال قطري', symbol: 'ر.ق' },
+  { code: 'BHD', name: 'دينار بحريني', symbol: 'د.ب' },
+  { code: 'OMR', name: 'ريال عماني', symbol: 'ر.ع' },
+  { code: 'JOD', name: 'دينار أردني', symbol: 'د.أ' },
+  { code: 'EGP', name: 'جنيه مصري', symbol: 'ج.م' },
+  { code: 'MAD', name: 'درهم مغربي', symbol: 'د.م.' },
+  { code: 'DZD', name: 'دينار جزائري', symbol: 'د.ج' },
+  { code: 'TND', name: 'دينار تونسي', symbol: 'د.ت' },
+  { code: 'LYD', name: 'دينار ليبي', symbol: 'د.ل' },
+  { code: 'SDG', name: 'جنيه سوداني', symbol: 'ج.س' },
+  { code: 'TRY', name: 'ليرة تركية', symbol: '₺' },
+  { code: 'MYR', name: 'رينغيت ماليزي', symbol: 'RM' },
+  { code: 'IDR', name: 'روبية إندونيسية', symbol: 'Rp' },
+  { code: 'PKR', name: 'روبية باكستانية', symbol: '₨' },
+  { code: 'INR', name: 'روبية هندية', symbol: '₹' },
+];
+
+/* ============ لوحات ألوان التطبيق (الإعدادات) ============ */
+export const PALETTES = [
+  { id: 'emerald', name: 'زمردي ملكي' },
+  { id: 'navy', name: 'كحلي ليلي' },
+  { id: 'teal', name: 'فيروزي بحري' },
+  { id: 'desert', name: 'عنبري صحراوي' },
+  { id: 'plum', name: 'بنفسجي ملكي' },
+];

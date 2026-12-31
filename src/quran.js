@@ -2,6 +2,8 @@
 export const Quran = (() => {
   let data = null;      // {surahs, juzStarts}
   let loading = null;
+  let translation = null; // {translator, surahs: [[enAyahs...]]}
+  let transLoading = null;
   const byId = new Map();
 
   function load() {
@@ -15,6 +17,33 @@ export const Quran = (() => {
         return data;
       });
     return loading;
+  }
+
+  /* الترجمة الإنجليزية المدمجة (شاكر) — تُحمَّل عند الحاجة */
+  function loadTranslation() {
+    if (translation) return Promise.resolve(translation);
+    if (transLoading) return transLoading;
+    transLoading = fetch('data/translation-en.json')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((j) => { translation = j; return j; })
+      .catch(() => { translation = { translator: 'shakir', surahs: [] }; return translation; });
+    return transLoading;
+  }
+
+  function translationAyah(surahId, ayahNum) {
+    if (!translation || !translation.surahs) return '';
+    const arr = translation.surahs[surahId - 1];
+    return arr ? (arr[ayahNum - 1] || '') : '';
+  }
+
+  /* الرقم العالمي للآية في المصحف (1..6236) — لروابط الصوت والتفسير */
+  function globalAyahNumber(surahId, ayahNum) {
+    let n = ayahNum;
+    for (let i = 1; i < surahId; i++) {
+      const s = byId.get(i);
+      if (s) n += s.ayasCount;
+    }
+    return n;
   }
 
   function surah(id) { return byId.get(id) || null; }
@@ -61,5 +90,5 @@ export const Quran = (() => {
 
   const BISMILLAH = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
 
-  return { load, surah, all, search, juzOf, normalizeArabic, BISMILLAH };
+  return { load, surah, all, search, juzOf, normalizeArabic, BISMILLAH, loadTranslation, translationAyah, globalAyahNumber };
 })();
