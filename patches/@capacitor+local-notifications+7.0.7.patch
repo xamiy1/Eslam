@@ -1,0 +1,66 @@
+diff --git a/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotification.java b/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotification.java
+index 7463256..2a2c6a2 100644
+--- a/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotification.java
++++ b/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotification.java
+@@ -36,6 +36,7 @@ public class LocalNotification {
+     private boolean groupSummary;
+     private boolean ongoing;
+     private boolean autoCancel;
++    private boolean fullScreenIntent;
+     private JSObject extra;
+     private List<LocalNotificationAttachment> attachments;
+     private LocalNotificationSchedule schedule;
+@@ -195,6 +196,14 @@ public class LocalNotification {
+         this.autoCancel = autoCancel;
+     }
+ 
++    public boolean isFullScreenIntent() {
++        return fullScreenIntent;
++    }
++
++    public void setFullScreenIntent(boolean fullScreenIntent) {
++        this.fullScreenIntent = fullScreenIntent;
++    }
++
+     public String getChannelId() {
+         return channelId;
+     }
+@@ -270,6 +279,7 @@ public class LocalNotification {
+         localNotification.setExtra(jsonObject.getJSObject("extra"));
+         localNotification.setOngoing(jsonObject.getBoolean("ongoing", false));
+         localNotification.setAutoCancel(jsonObject.getBoolean("autoCancel", true));
++        localNotification.setFullScreenIntent(jsonObject.getBoolean("fullScreenIntent", false));
+ 
+         try {
+             JSONArray inboxList = jsonObject.getJSONArray("inboxList");
+@@ -425,6 +435,7 @@ public class LocalNotification {
+         if (groupSummary != that.groupSummary) return false;
+         if (ongoing != that.ongoing) return false;
+         if (autoCancel != that.autoCancel) return false;
++        if (fullScreenIntent != that.fullScreenIntent) return false;
+         return schedule != null ? schedule.equals(that.schedule) : that.schedule == null;
+     }
+ 
+@@ -441,6 +452,7 @@ public class LocalNotification {
+         result = 31 * result + Boolean.hashCode(groupSummary);
+         result = 31 * result + Boolean.hashCode(ongoing);
+         result = 31 * result + Boolean.hashCode(autoCancel);
++        result = 31 * result + Boolean.hashCode(fullScreenIntent);
+         result = 31 * result + (extra != null ? extra.hashCode() : 0);
+         result = 31 * result + (attachments != null ? attachments.hashCode() : 0);
+         result = 31 * result + (schedule != null ? schedule.hashCode() : 0);
+diff --git a/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java b/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java
+index 0b826a5..54a9593 100644
+--- a/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java
++++ b/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java
+@@ -253,6 +253,10 @@ public class LocalNotificationManager {
+         }
+         PendingIntent pendingIntent = PendingIntent.getActivity(context, localNotification.getId(), intent, flags);
+         mBuilder.setContentIntent(pendingIntent);
++        if (localNotification.isFullScreenIntent()) {
++            mBuilder.setFullScreenIntent(pendingIntent, true);
++            mBuilder.setCategory(NotificationCompat.CATEGORY_ALARM);
++        }
+ 
+         // Build action types
+         String actionTypeId = localNotification.getActionTypeId();

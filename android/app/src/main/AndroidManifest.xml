@@ -48,4 +48,8 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- المنبهات الدقيقة تُمنح تلقائياً عند التصريح بها (أندرويد 13+) لتصل التنبيهات في وقتها حتى والتطبيق مغلق -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- ظهور تنبيه الأذان ملء الشاشة كالمنبه الحقيقي -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- طلب استثناء البطارية مباشرة حتى لا تؤخر الهواتف الذكية بالاستخدام التنبيهات -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 </manifest>
