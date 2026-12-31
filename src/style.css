@@ -501,3 +501,13 @@ label.btn { cursor: pointer; }
 .settings-group-body { display: none; padding: 0 16px 14px; }
 .settings-group.open .settings-group-body { display: block; }
 .settings-group-body .card { box-shadow: none; border: none; padding: 0; margin: 0; background: none; }
+
+/* شاشة رنين المنبه/الأذان ملء الشاشة */
+.alarm-ring { position: fixed; inset: 0; z-index: 300; background: linear-gradient(160deg, var(--brand2), var(--brand1)); display: flex; align-items: center; justify-content: center; padding: 24px; color: #fff; }
+.alarm-ring[hidden] { display: none; }
+.alarm-ring-inner { text-align: center; width: 100%; max-width: 420px; }
+.alarm-ring-icon { color: var(--gold); display: flex; justify-content: center; animation: alarmPulse 1s ease-in-out infinite; }
+@keyframes alarmPulse { 0%,100% { transform: scale(1) rotate(-5deg); } 50% { transform: scale(1.14) rotate(5deg); } }
+.alarm-ring h2 { font-size: 34px; margin: 14px 0 6px; color: var(--gold-light); }
+.alarm-ring-label { font-size: 19px; margin: 0 0 8px; }
+.alarm-ring-clock { font-size: 52px; font-weight: 800; letter-spacing: 2px; margin: 4px 0 22px; font-variant-numeric: tabular-nums; direction: ltr; }
