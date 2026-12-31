@@ -492,3 +492,12 @@ label.btn { cursor: pointer; }
 .sheet select.tafsir-edition { width: 100%; margin-bottom: 4px; }
 .mushaf-text .ayah.playing { background: rgba(14,90,67,.45); border-radius: 6px; }
 .btn.active-sel, .icon-btn.active-sel { background: var(--gold) !important; color: #241a02 !important; border-color: var(--gold) !important; }
+
+/* مجموعات الإعدادات القابلة للطي */
+.settings-group { background: var(--card); border: 1px solid var(--border); border-radius: 16px; margin-bottom: 12px; overflow: hidden; box-shadow: var(--shadow); }
+.settings-group-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px 16px; background: none; border: none; color: var(--text); font-family: inherit; font-size: 17px; font-weight: 800; cursor: pointer; text-align: right; }
+.sg-chevron { transition: transform .25s ease; color: var(--gold); font-size: 15px; flex: none; }
+.settings-group.open .sg-chevron { transform: rotate(180deg); }
+.settings-group-body { display: none; padding: 0 16px 14px; }
+.settings-group.open .settings-group-body { display: block; }
+.settings-group-body .card { box-shadow: none; border: none; padding: 0; margin: 0; background: none; }

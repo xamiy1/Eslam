@@ -5,7 +5,7 @@ import '@fontsource/cairo/400.css';
 import '@fontsource/cairo/600.css';
 import '@fontsource/cairo/700.css';
 import '@fontsource/cairo/800.css';
-import { ADHKAR, TASBEEH, HADITHS, DUAS, NAMES, CITIES, METHODS, RECITERS, TAFSIR_EDITIONS, CURRENCIES, PALETTES } from './data.js';
+import { ADHKAR, TASBEEH, HADITHS, DUAS, NAMES, CITIES, METHODS, RECITERS, TAFSIR_EDITIONS, CURRENCIES, PALETTES, TIMEZONES } from './data.js';
 import { PrayerService } from './prayer.js';
 import { Quran } from './quran.js';
 import { Capacitor, registerPlugin } from '@capacitor/core';
@@ -173,6 +173,8 @@ const defaults = {
   reciter: 'ar.alafasy',
   showTranslation: false,
   eco: true, // توفير البيانات والبطارية: صوت 64kbps + تخزين مؤقت للتلاوة
+  tzOverride: null, // تجاوز يدوي للمنطقة الزمنية المعروضة (null = تلقائي)
+  settingsOpen: {}, // حالة طيّ مجموعات الإعدادات
   prayerSound: 'default', // 'default' | 'built' | 'custom'
   prayerReminders: {
     fajr: { on: true, mins: 10 }, dhuhr: { on: true, mins: 10 },
@@ -240,10 +242,10 @@ function toggleBookmark(s, a) {
 /* ================= الموقع ومواقيت الصلاة ================= */
 function currentCity() {
   if (state.cityId === 'geo' && state.geo) {
-    return { id: 'geo', name: state.geo.name || 'موقعي الحالي', lat: state.geo.lat, lng: state.geo.lng, tz: state.geo.tz || PrayerService.deviceTz() };
+    return { id: 'geo', name: state.geo.name || 'موقعي الحالي', lat: state.geo.lat, lng: state.geo.lng, tz: state.tzOverride || state.geo.tz || PrayerService.deviceTz() };
   }
   const c = CITIES.find((x) => x.id === state.cityId) || CITIES.find((x) => x.id === 'gravelines');
-  return { ...c, tz: c.tz || PrayerService.deviceTz() };
+  return { ...c, tz: state.tzOverride || c.tz || PrayerService.deviceTz() };
 }
 
 function haversineKm(lat1, lng1, lat2, lng2) {
@@ -344,6 +346,12 @@ const PRAYER_REMINDER_KEYS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
 async function ensurePrayerChannels() {
   try {
+    if (localStorage.getItem('eslam-adhan-channel-v') !== '2') {
+      try { await LocalNotifications.deleteChannel({ id: 'prayer-adhan' }); } catch (e) {}
+      try { localStorage.setItem('eslam-adhan-channel-v', '2'); } catch (e) {}
+    }
+  } catch (e) {}
+  try {
     await LocalNotifications.createChannel({
       id: 'prayer-adhan', name: 'تنبيهات الصلاة — الأذان',
       description: 'تنبيهات مواقيت الصلاة بنغمة الأذان المدمجة',
@@ -391,12 +399,14 @@ async function refreshNotifPermissionStatuses() {
   const baEl = $('#battery-status');
   const npEl = $('#notif-perm-status');
   const pdEl = $('#pending-status');
+  const fsEl = $('#fs-status');
   if (!exEl && !baEl && !npEl && !pdEl) return;
   if (!Capacitor.isNativePlatform()) {
     if (exEl) exEl.textContent = 'في المتصفح: التنبيهات الصوتية تعمل أثناء فتح التطبيق فقط — ثبّت نسخة APK لتصلك التنبيهات والتطبيق مغلق تماماً ودون إنترنت.';
     if (baEl) baEl.textContent = '';
     if (npEl) npEl.textContent = '';
     if (pdEl) pdEl.textContent = 'اختبار التنبيه متاح داخل نسخة APK فقط.';
+    if (fsEl) fsEl.textContent = '';
     return;
   }
   try {
@@ -437,6 +447,13 @@ async function refreshNotifPermissionStatuses() {
       : 'المنبهات الدقيقة غير مفعّلة — قد تتأخر التنبيهات كثيراً عند إغلاق التطبيق. فعّلها بالزر التالي.';
   } catch (e) { if (exEl) exEl.textContent = ''; }
   try {
+    let fsOk = true;
+    if (DeviceSettings) { const fr = await DeviceSettings.fullScreenStatus(); fsOk = !fr || fr.enabled !== false; }
+    if (fsEl) fsEl.textContent = fsOk
+      ? 'ملء الشاشة عند الأذان مفعّل ✓ — سيظهر التنبيه كالمنبه الحقيقي تمام الشاشة حتى والهاتف مقفل، ويستمر حتى تفتح التطبيق.'
+      : 'ملء الشاشة غير مفعّل — قد يظهر التنبيه كإشعار عادي. فعّله من الزر التالي ليظهر كالمنبه تماماً.';
+  } catch (e) {}
+  try {
     if (!DeviceSettings) throw new Error('no plugin');
     const res = await DeviceSettings.batteryOptimizationStatus();
     const ignored = !!(res && res.ignored);
@@ -464,6 +481,9 @@ async function scheduleTestNotification() {
       title: 'تنبيه اختباري من تطبيق إسلام',
       body: 'إذا رأيت هذا الإشعار فالتنبيهات تعمل حتى والتطبيق مغلق. جرّب الاختبار الحقيقي: أغلق التطبيق تماماً وانتظر وقت الصلاة.',
       channelId: 'prayer-adhan',
+      fullScreenIntent: true,
+      ongoing: true,
+      autoCancel: false,
       schedule: { at, allowWhileIdle: true },
     }]});
     toast('تمت الجدولة: بعد 15 ثانية سيصلك إشعار اختباري — اقفل الشاشة الآن وانتظره');
@@ -475,7 +495,7 @@ function notifSignature() {
   try {
     return JSON.stringify({
       e: !!state.notifEnabled, s: state.prayerSound, c: state.cityId, g: state.geo || null,
-      m: state.methodId, md: state.madhab, r: state.prayerReminders,
+      m: state.methodId, md: state.madhab, tz: state.tzOverride || null, r: state.prayerReminders,
       a: (state.alarmsCustom || []).map((a) => [a.id, a.time, a.label, a.sound, a.enabled]),
     });
   } catch (e) { return ''; }
@@ -517,6 +537,9 @@ async function syncNotifications(force = false) {
             title: rem.mins > 0 ? `تذكير: صلاة ${PrayerService.PRAYER_NAMES[k]} بعد ${rem.mins} دقيقة` : `حان الآن وقت صلاة ${PrayerService.PRAYER_NAMES[k]}`,
             body: `${PrayerService.PRAYER_NAMES[k]} • ${PrayerService.fmtTime(times[k], pc.tz)} — ${pc.name}`,
             channelId: notifChannelFor(state.prayerSound),
+            fullScreenIntent: true,
+            ongoing: true,
+            autoCancel: false,
             schedule: { at, allowWhileIdle: true },
           });
         }
@@ -531,6 +554,9 @@ async function syncNotifications(force = false) {
         title: al.label || 'منبّه',
         body: 'حان وقت المنبّه',
         channelId: notifChannelFor(al.sound),
+        fullScreenIntent: true,
+        ongoing: true,
+        autoCancel: false,
         schedule: { at, allowWhileIdle: true },
       });
     }
@@ -589,7 +615,7 @@ function syncNotifToggles() {
 }
 
 /* ================= التنقل بين الشاشات ================= */
-const VIEWS = ['home', 'quran', 'prayer', 'adhkar', 'tasbeeh', 'zakat', 'qibla', 'names', 'hadith', 'settings'];
+const VIEWS = ['home', 'quran', 'prayer', 'alarms', 'adhkar', 'tasbeeh', 'zakat', 'qibla', 'names', 'hadith', 'settings'];
 
 /* الدرج الجانبي المنزلق بسلاسة */
 function openDrawer() {
@@ -620,6 +646,7 @@ function showView(name) {
   if (name === 'adhkar') renderAdhkar();
   if (name === 'zakat') renderZakatControls();
   if (name === 'settings') renderSettingsDynamic();
+  if (name === 'alarms') renderAlarmsDynamic();
 }
 
 /* ================= بلاطات الأقسام ================= */
@@ -1570,16 +1597,46 @@ function renderCustomSoundStatus() {
     if (clr) clr.hidden = true;
   }
 }
+function tzName(id) {
+  const z = (TIMEZONES || []).find((x) => x.id === id);
+  return z ? z.name : (id || '');
+}
+function renderTzSelect() {
+  const el = $('#tz-select');
+  if (el && !el.options.length) {
+    el.innerHTML = TIMEZONES.map((z) => `<option value="${z.id}">${esc(z.name)}</option>`).join('');
+  }
+  if (el) el.value = state.tzOverride || '';
+  const cur = $('#tz-current');
+  if (cur) {
+    const city = currentCity();
+    cur.textContent = state.tzOverride
+      ? `المعروضة الآن: ${tzName(state.tzOverride)} (تجاوز يدوي) — مواقيت ${city.name} تظهر وتُجدول تنبيهاتها على هذا التوقيت.`
+      : `تلقائي: ${tzName(city.tz)} حسب المدينة المختارة (${city.name}).`;
+  }
+}
+function applyAccordionState() {
+  $$('#view-settings .settings-group').forEach((g) => {
+    const key = g.dataset.group;
+    const stored = state.settingsOpen ? state.settingsOpen[key] : undefined;
+    const isOpen = stored !== undefined ? !!stored : key === 'appearance';
+    g.classList.toggle('open', isOpen);
+  });
+}
 function renderSettingsDynamic() {
-  const ss = $('#prayer-sound-select'); if (ss) ss.value = state.prayerSound;
   renderPaletteGrid();
   renderReciterSelect();
+  renderTzSelect();
+  applyAccordionState();
+  applyAppearance();
+}
+function renderAlarmsDynamic() {
+  const ss = $('#prayer-sound-select'); if (ss) ss.value = state.prayerSound;
   renderReminderRows();
   renderAlarms();
   renderCustomSoundStatus();
   renderReminderSummary();
   refreshNotifPermissionStatuses();
-  applyAppearance();
 }
 
 /* ================= شاشة البداية (5 ثوانٍ + لحن الأذان) ================= */
@@ -1656,6 +1713,26 @@ function wireEvents() {
   $('#trans-toggle').addEventListener('change', async (e) => {
     state.showTranslation = e.target.checked; save(); applyAppearance();
     if (readerSurah && !$('#reader').hidden) { const st = $('#reader-body').scrollTop; await openReader(readerSurah.id, readerAyah); $('#reader-body').scrollTop = st; }
+  });
+  $$('#view-settings .settings-group-head').forEach((headEl) => {
+    headEl.addEventListener('click', () => {
+      const g = headEl.closest('.settings-group');
+      if (!g) return;
+      const open = !g.classList.contains('open');
+      g.classList.toggle('open', open);
+      state.settingsOpen = state.settingsOpen || {};
+      state.settingsOpen[g.dataset.group] = open;
+      save();
+    });
+  });
+  const tzSel = $('#tz-select');
+  if (tzSel) tzSel.addEventListener('change', async (e) => {
+    state.tzOverride = e.target.value || null;
+    save();
+    renderTzSelect();
+    refreshPrayer(true);
+    await syncNotifications(true);
+    toast(state.tzOverride ? 'تم تغيير المنطقة الزمنية وأعيدت جدولة التنبيهات' : 'عادت المنطقة الزمنية تلقائية حسب المدينة');
   });
   const ecoToggleEl = $('#eco-toggle');
   if (ecoToggleEl) ecoToggleEl.addEventListener('change', (e) => {
@@ -1804,6 +1881,14 @@ function wireEvents() {
       if (!DeviceSettings) throw new Error('no plugin');
       await DeviceSettings.openNotificationSettings();
     } catch (e) { toast('تعذّر فتح إعدادات الإشعارات — افتحها يدوياً: إعدادات النظام ← التطبيقات ← إسلام ← الإشعارات'); }
+  });
+  const btnFs = $('#btn-fs-settings');
+  if (btnFs) btnFs.addEventListener('click', async () => {
+    if (!Capacitor.isNativePlatform()) { toast('إعداد ملء الشاشة متاح داخل تطبيق أندرويد'); return; }
+    try {
+      if (!DeviceSettings) throw new Error('no plugin');
+      await DeviceSettings.openFullScreenIntentSettings();
+    } catch (e) { toast('تعذّر فتح إعدادات ملء الشاشة — افتحها يدوياً: إعدادات النظام ← التطبيقات ← إسلام ← ملء الشاشة'); }
   });
   const btnTestAlarm = $('#btn-test-alarm');
   if (btnTestAlarm) btnTestAlarm.addEventListener('click', scheduleTestNotification);
@@ -1985,6 +2070,7 @@ async function init() {
   renderTiles($('#quick-grid'), TILES_HOME);
   renderRamadanChip();
   renderSettingsDynamic();
+  renderAlarmsDynamic();
   renderHomeStatic();
   renderAdhkarCats();
   renderAdhkar();
@@ -2000,6 +2086,15 @@ async function init() {
   refreshPrayer(true);
   startTicker();
   tick();
+  // إطفاء تنبيهات الأذان/المنبهات المعلقة عند فتح التطبيق (كالمنبه الحقيقي: الفتح يُسكته)
+  if (Capacitor.isNativePlatform()) {
+    LocalNotifications.getDeliveredNotifications()
+      .then(async (d) => {
+        const ids = ((d && d.notifications) || []).map((n) => n.id);
+        if (ids.length) await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) });
+      })
+      .catch(() => {});
+  }
   // إعادة جدولة مؤكدة عند كل تشغيل — تستعيد أي جدولة فُقدت بإعادة تشغيل الجهاز أو تحديث التطبيق
   if (state.notifEnabled || (state.alarmsCustom || []).some((a) => a.enabled)) syncNotifications(true);
 

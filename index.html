@@ -62,6 +62,7 @@
         <button data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg><span>الرئيسية</span></button>
         <button data-nav="quran"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-1.8-1.4-4-2-8-2v14c4 0 6.2.6 8 2 1.8-1.4 4-2 8-2V4c-4 0-6.2.6-8 2z"/><path d="M12 6v14"/></svg><span>القرآن الكريم</span></button>
         <button data-nav="prayer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>مواقيت الصلاة والتنبيهات</span></button>
+        <button data-nav="alarms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 16v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/><path d="M10 21a2 2 0 0 0 4 0"/></svg><span>المنبهات والأذان</span></button>
         <button data-nav="adhkar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.6-7-10a4.6 4.6 0 0 1 7-3.9A4.6 4.6 0 0 1 19 11c0 5.4-7 10-7 10z"/></svg><span>الأذكار</span></button>
         <button data-nav="tasbeeh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="9" stroke-width="3.2" stroke-dasharray="0.1 4.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span>السبحة الإلكترونية</span></button>
         <button data-nav="qibla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5 13.2 13.2 8.5 15.5 10.8 10.8z"/></svg><span>بوصلة القبلة</span></button>
@@ -165,7 +166,7 @@
         <div class="card">
           <h4 class="card-title">تنبيهات الصلاة والمنبّه</h4>
           <p class="hint" id="prayer-reminder-summary">—</p>
-          <button class="btn btn-ghost btn-block" data-nav="settings">ضبط الأصوات والمنبّهات والتذكير قبل الصلاة ←</button>
+          <button class="btn btn-ghost btn-block" data-nav="alarms">ضبط الأذان والمنبّهات والتذكير قبل الصلاة ←</button>
         </div>
         <button class="btn btn-ghost btn-block" data-nav="qibla">اتجه إلى بوصلة القبلة ←</button>
       </section>
@@ -346,64 +347,20 @@
       </section>
 
       <!-- ===== الإعدادات ===== -->
-      <section class="view" id="view-settings">
-        <h3 class="section-title" style="margin-top:4px">المظهر والألوان</h3>
+      <section class="view" id="view-alarms">
+        <h3 class="section-title" style="margin-top:4px">تنبيهات الأذان والصلاة</h3>
         <div class="card">
-          <span class="field-label">الوضع الليلي / النهاري</span>
-          <div class="seg-tabs" id="theme-mode-tabs">
-            <button class="seg-tab active" data-thememode="dark">ليلي</button>
-            <button class="seg-tab" data-thememode="light">نهاري</button>
-            <button class="seg-tab" data-thememode="auto">تلقائي</button>
-          </div>
-          <span class="field-label">لوحة الألوان</span>
-          <div class="palette-grid" id="palette-grid"></div>
-          <span class="field-label">خلفية وزخارف</span>
-          <div class="seg-tabs" id="pattern-tabs">
-            <button class="seg-tab active" data-pattern-val="stars">نجوم إسلامية</button>
-            <button class="seg-tab" data-pattern-val="arches">أقواس</button>
-            <button class="seg-tab" data-pattern-val="none">بدون زخارف</button>
-          </div>
-          <div class="setting-row">
-            <div><strong>حجم خط المصحف</strong><small id="font-size-label">متوسط</small></div>
-            <div class="font-controls">
-              <button class="icon-btn small" id="font-minus" aria-label="تصغير الخط">A−</button>
-              <button class="icon-btn small" id="font-plus" aria-label="تكبير الخط">A+</button>
-            </div>
-          </div>
-          <label class="field-label" for="font-range">ضبط دقيق لحجم الخط</label>
-          <input type="range" id="font-range" min="19" max="40" step="1" class="range-input" />
-        </div>
-
-        <h3 class="section-title">التلاوة الصوتية والقراءة</h3>
-        <div class="card">
-          <label class="field-label" for="reciter-select">القارئ الافتراضي (لتشغيل الآيات صوتياً)</label>
-          <select id="reciter-select" class="select"></select>
-          <div class="setting-row">
-            <div><strong>الترجمة الإنجليزية</strong><small>إظهار ترجمة المعاني تحت كل آية في المصحف</small></div>
-            <label class="switch"><input type="checkbox" id="trans-toggle" /><span></span></label>
-          </div>
-          <div class="setting-row">
-            <div><strong>توفير البيانات والبطارية</strong><small>تلاوة بجودة 64kbps، تخزين الآيات المشغّلة على الجهاز، وإيقاف المؤقّتات عند إخفاء التطبيق</small></div>
-            <label class="switch"><input type="checkbox" id="eco-toggle" checked /><span></span></label>
-          </div>
-          <p class="hint">التفسير بالضغط المطوّل على أي آية. الترجمة المدمجة: ترجمة شاكر (M.H. Shakir) وتعمل دون اتصال؛ والتلاوات الصوتية تُبثّ من شبكة AlQuranCloud وتحتاج اتصالاً.</p>
-        </div>
-
-        <h3 class="section-title">المنبّهات والتنبيهات</h3>
-        <div class="card">
-          <div class="setting-row">
-            <div><strong>تنبيهات الصلاة</strong><small>تذكير قبل كل صلاة بالمدة التي تختارها لكل صلاة</small></div>
-            <label class="switch"><input type="checkbox" id="notif-toggle" /><span></span></label>
-          </div>
           <p class="hint" id="exact-status">المنبهات الدقيقة: جارٍ التحقق…</p>
           <button class="btn btn-ghost btn-block" id="btn-exact-settings">تفعيل إذن المنبهات الدقيقة (لتصل التنبيهات والتطبيق مغلق)</button>
+          <p class="hint" id="fs-status"></p>
+          <button class="btn btn-ghost btn-block" id="btn-fs-settings">تفعيل ملء الشاشة عند الأذان (كالمنبه تماماً)</button>
           <p class="hint" id="battery-status"></p>
-          <button class="btn btn-ghost btn-block" id="btn-battery-settings">منع إغلاق التطبيق لتوفير البطارية</button>
+          <button class="btn btn-ghost btn-block" id="btn-battery-settings">منع إغلاق التطبيق لتوفير البطارية (بدون تأخير ذكي)</button>
           <p class="hint" id="notif-perm-status"></p>
           <button class="btn btn-ghost btn-block" id="btn-notif-settings">فتح إعدادات إشعارات التطبيق</button>
           <p class="hint" id="pending-status"></p>
           <button class="btn btn-gold btn-block" id="btn-test-alarm">اختبار التنبيه — إشعار بعد 15 ثانية</button>
-          <p class="hint">التنبيهات مجدولة على جهازك نفسه وتعمل حتى والتطبيق مغلق تماماً ودون اتصال بالإنترنت — لا تحتاج أي خادم. على أجهزة شاومي وسامسونج وهواوي قد يقتل نظام تحسين البطارية التطبيقات في الخلفية؛ عطّله عن هذا التطبيق من الزر أعلاه لضمان الوصول.</p>
+          <p class="hint">التنبيهات مجدولة على جهازك نفسه وتعمل حتى والتطبيق مغلق تماماً ودون اتصال بالإنترنت. على الهواتف التي تؤجل التطبيقات قليلة الاستخدام («تذكير ذكي» حسب الاستخدام) فعّل استثناء البطارية من الزر أعلاه ليصل كل تنبيه في وقته دون أي تأخير — وسيظهر الأذان ملء الشاشة كالمنبه الحقيقي.</p>
           <label class="field-label" for="prayer-sound-select">صوت تنبيه الصلاة</label>
           <select id="prayer-sound-select" class="select">
             <option value="default">صوت النظام الافتراضي</option>
@@ -435,21 +392,106 @@
           <button class="btn btn-gold btn-block" id="alarm-add">إضافة المنبّه</button>
           <div id="alarms-list" class="alarms-list"></div>
         </div>
+      </section>
 
-        <h3 class="section-title">البيانات</h3>
-        <div class="card">
-          <button class="btn btn-danger-ghost btn-block" id="btn-reset-data">حذف كل التقدم والعلامات والإعدادات</button>
+      <section class="view" id="view-settings">
+        <div class="settings-group" data-group="appearance">
+          <button class="settings-group-head" type="button"><span>المظهر والألوان</span><span class="sg-chevron">▾</span></button>
+          <div class="settings-group-body">
+            <div class="card">
+              <span class="field-label">الوضع الليلي / النهاري</span>
+              <div class="seg-tabs" id="theme-mode-tabs">
+                <button class="seg-tab active" data-thememode="dark">ليلي</button>
+                <button class="seg-tab" data-thememode="light">نهاري</button>
+                <button class="seg-tab" data-thememode="auto">تلقائي</button>
+              </div>
+              <span class="field-label">لوحة الألوان</span>
+              <div class="palette-grid" id="palette-grid"></div>
+              <span class="field-label">خلفية وزخارف</span>
+              <div class="seg-tabs" id="pattern-tabs">
+                <button class="seg-tab active" data-pattern-val="stars">نجوم إسلامية</button>
+                <button class="seg-tab" data-pattern-val="arches">أقواس</button>
+                <button class="seg-tab" data-pattern-val="none">بدون زخارف</button>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <h3 class="section-title">عن التطبيق</h3>
-        <div class="card about-card">
-          <p><strong>إسلام (Eslam)</strong> — تطبيق إسلامي متكامل يعمل دون اتصال (عدا التلاوات والتفسير المباشر).</p>
-          <ul>
-            <li>القرآن الكريم كاملاً بنص عثماني (مشروع Tanzil) مع ترجمة إنجليزية وتفسير بالضغط المطوّل وتلاوات بأصوات كبار القرّاء.</li>
-            <li>مواقيت الصلاة تحسب فلكياً على جهازك بمكتبة Adhan، مع تنبيهات مخصصة ومنبّه شخصي.</li>
-            <li>أذكار ومسبحة محفوظة تلقائياً، بوصلة قبلة، حاسبة زكاة شاملة للعملات والزرع والماشية، وأسماء الله الحسنى.</li>
-          </ul>
-          <p class="hint" id="app-version">الإصدار 1.0.0</p>
+        <div class="settings-group" data-group="reading">
+          <button class="settings-group-head" type="button"><span>القراءة والتلاوة والخط</span><span class="sg-chevron">▾</span></button>
+          <div class="settings-group-body">
+            <div class="card">
+              <div class="setting-row">
+                <div><strong>حجم خط المصحف</strong><small id="font-size-label">متوسط</small></div>
+                <div class="font-controls">
+                  <button class="icon-btn small" id="font-minus" aria-label="تصغير الخط">A−</button>
+                  <button class="icon-btn small" id="font-plus" aria-label="تكبير الخط">A+</button>
+                </div>
+              </div>
+              <label class="field-label" for="font-range">ضبط دقيق لحجم الخط</label>
+              <input type="range" id="font-range" min="19" max="40" step="1" class="range-input" />
+              <label class="field-label" for="reciter-select">القارئ الافتراضي (لتشغيل الآيات صوتياً)</label>
+              <select id="reciter-select" class="select"></select>
+              <div class="setting-row">
+                <div><strong>الترجمة الإنجليزية</strong><small>إظهار ترجمة المعاني تحت كل آية في المصحف</small></div>
+                <label class="switch"><input type="checkbox" id="trans-toggle" /><span></span></label>
+              </div>
+              <p class="hint">التفسير بالضغط المطوّل على أي آية. الترجمة المدمجة: ترجمة شاكر (M.H. Shakir) وتعمل دون اتصال؛ والتلاوات الصوتية تُبثّ من شبكة AlQuranCloud وتحتاج اتصالاً.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group" data-group="timezone">
+          <button class="settings-group-head" type="button"><span>المنطقة الزمنية</span><span class="sg-chevron">▾</span></button>
+          <div class="settings-group-body">
+            <div class="card">
+              <label class="field-label" for="tz-select">المنطقة الزمنية المعروضة للمواقيت والتنبيهات</label>
+              <select id="tz-select" class="select"></select>
+              <p class="hint" id="tz-current"></p>
+              <p class="hint">عند اختيار منطقة مختلفة عن مدينة الصلاة تُعرض المواقيت وتُجدول التنبيهات على توقيتها (مثل متابعة مواقيت بلد آخر أو السفر مع بقاء المدينة نفسها).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group" data-group="notifications">
+          <button class="settings-group-head" type="button"><span>التنبيهات</span><span class="sg-chevron">▾</span></button>
+          <div class="settings-group-body">
+            <div class="card">
+              <div class="setting-row">
+                <div><strong>تنبيهات الصلاة</strong><small>تذكير قبل كل صلاة بالمدة التي تختارها لكل صلاة</small></div>
+                <label class="switch"><input type="checkbox" id="notif-toggle" /><span></span></label>
+              </div>
+              <p class="hint">ضبط الأصوات ومدد التذكير والمنبهات الشخصية وحالة الأذونات من قسم «المنبهات والأذان» في القائمة الجانبية.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group" data-group="performance">
+          <button class="settings-group-head" type="button"><span>الأداء والبطارية والبيانات</span><span class="sg-chevron">▾</span></button>
+          <div class="settings-group-body">
+            <div class="card">
+              <div class="setting-row">
+                <div><strong>توفير البيانات والبطارية</strong><small>تلاوة بجودة 64kbps، تخزين الآيات المشغّلة على الجهاز، وإيقاف المؤقّتات عند إخفاء التطبيق</small></div>
+                <label class="switch"><input type="checkbox" id="eco-toggle" checked /><span></span></label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group" data-group="data">
+          <button class="settings-group-head" type="button"><span>البيانات وعن التطبيق</span><span class="sg-chevron">▾</span></button>
+          <div class="settings-group-body">
+            <div class="card">
+              <button class="btn btn-danger-ghost btn-block" id="btn-reset-data">حذف كل التقدم والعلامات والإعدادات</button>
+              <p style="margin-top:16px"><strong>إسلام (Eslam)</strong> — تطبيق إسلامي متكامل يعمل دون اتصال (عدا التلاوات والتفسير المباشر).</p>
+              <ul>
+                <li>القرآن الكريم كاملاً بنص عثماني (مشروع Tanzil) مع ترجمة إنجليزية وتفسير بالضغط المطوّل وتلاوات بأصوات كبار القرّاء.</li>
+                <li>مواقيت الصلاة تحسب فلكياً على جهازك بمكتبة Adhan، مع تنبيهات مخصصة ومنبّه شخصي.</li>
+                <li>أذكار ومسبحة محفوظة تلقائياً، بوصلة قبلة، حاسبة زكاة شاملة للعملات والزرع والماشية، وأسماء الله الحسنى.</li>
+              </ul>
+              <p class="hint" id="app-version">الإصدار 1.0.0</p>
+            </div>
+          </div>
         </div>
       </section>
     </main>
