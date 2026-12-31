@@ -174,6 +174,10 @@ base64 -w 0 eslam.keystore   # انسخ الناتج وضعه في سر KEYSTORE
 - **مواقيت الصلاة والقبلة**: مكتبة [Adhan](https://github.com/batoulapps/adhan) (رخصة MIT،
   خوارزميات من كتاب Meeus «Astronomical Algorithms»).
 - **الأذكار والأدعية**: من القرآن والسنة (حصن المسلم ودواوين الحديث) مع ذكر المصدر لكل نص.
+- **أذان شاشة البداية**: مقطع من أذان تركي بصوت المؤذن **أنور دومان**، من مجموعة
+  [Kiwifu/adhan-mp3](https://github.com/Kiwifu/adhan-mp3) على GitHub المخصصة للتطبيقات الإسلامية
+  والاستخدام الشخصي (الملف: `Anuar_Duman_-_Turkey_(أنوار_دومان_-_تركيا).mp3`)، قُصّت بدايته
+  («الله أكبر») في `src/assets/adhan-splash.mp3` — انظر `scripts/make_splash_adhan.sh`.
 - كود هذا المشروع: رخصة MIT — انظر [LICENSE](LICENSE).
 
 > المواقيت محسوبة فلكياً بطرق معتمدة، وقد تختلف دقائق معدودة بين الطرق؛
