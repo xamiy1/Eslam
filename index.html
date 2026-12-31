@@ -363,8 +363,8 @@
           <p class="hint">التنبيهات مجدولة على جهازك نفسه وتعمل حتى والتطبيق مغلق تماماً ودون اتصال بالإنترنت. على الهواتف التي تؤجل التطبيقات قليلة الاستخدام («تذكير ذكي» حسب الاستخدام) فعّل استثناء البطارية من الزر أعلاه ليصل كل تنبيه في وقته دون أي تأخير — وسيظهر الأذان ملء الشاشة كالمنبه الحقيقي.</p>
           <label class="field-label" for="prayer-sound-select">صوت تنبيه الصلاة</label>
           <select id="prayer-sound-select" class="select">
+            <option value="built">نغمة أذان التطبيق — رنين كامل ملء الشاشة</option>
             <option value="default">صوت النظام الافتراضي</option>
-            <option value="built">نغمة الأذان المدمجة بالتطبيق</option>
             <option value="custom">صوت من جهازي (يُشغَّل عند فتح التطبيق)</option>
           </select>
           <div class="custom-sound-box">
@@ -385,8 +385,8 @@
           </div>
           <label class="field-label" for="alarm-sound">صوت المنبّه</label>
           <select id="alarm-sound" class="select">
+            <option value="built">رنين أذان التطبيق (موصى به — يرن كالمنبه)</option>
             <option value="default">نغمة الجهاز الافتراضية</option>
-            <option value="built">نغمة الأذان المدمجة</option>
             <option value="custom">الصوت المخصص من جهازي</option>
           </select>
           <button class="btn btn-gold btn-block" id="alarm-add">إضافة المنبّه</button>
@@ -495,6 +495,19 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- شاشة رنين المنبه/الأذان ملء الشاشة -->
+  <div id="alarm-ring" class="alarm-ring" hidden role="alertdialog" aria-label="تنبيه">
+    <div class="alarm-ring-inner">
+      <div class="alarm-ring-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="84" height="84" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 16v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>
+      </div>
+      <h2 id="alarm-ring-title">منبّه</h2>
+      <p id="alarm-ring-label" class="alarm-ring-label"></p>
+      <p id="alarm-ring-clock" class="alarm-ring-clock"></p>
+      <button class="btn btn-gold btn-block" id="alarm-ring-stop">إيقاف التنبيه</button>
+    </div>
   </div>
 
   <!-- قارئ السورة -->

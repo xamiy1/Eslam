@@ -134,6 +134,55 @@ function stopSplashAdhan() {
   try { if (splashAudioEl) { splashAudioEl.pause(); splashAudioEl.removeAttribute('src'); splashAudioEl = null; } } catch (e) {}
 }
 
+/* شاشة الرنين ملء الشاشة: تظهر عند الأذان أو المنبه الشخصي (أثناء فتح التطبيق أو عند فتحه من تنبيه ملء الشاشة)
+   مع رنين متواصل واهتزاز متكرر حتى يضغط المستخدم «إيقاف التنبيه» — كالمنبه الحقيقي تماماً. */
+let ringAudioEl = null;
+let ringMelodyTimer = null;
+let ringVibTimer = null;
+let ringStopTimer = null;
+function startRingMelodyLoop() {
+  playAdhanMelody(11500);
+  ringMelodyTimer = setInterval(() => { playAdhanMelody(11500); }, 11800);
+}
+function startForegroundRing(soundChoice, label, title) {
+  const ov = $('#alarm-ring');
+  if (!ov) return;
+  stopForegroundRing(true);
+  $('#alarm-ring-title').textContent = title || 'منبّه';
+  $('#alarm-ring-label').textContent = label || '';
+  const now = new Date();
+  $('#alarm-ring-clock').textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  ov.hidden = false;
+  initAudio();
+  let customOk = false;
+  if (soundChoice === 'custom') {
+    const url = getCustomSound();
+    if (url) {
+      try {
+        const a = new Audio(url);
+        a.loop = true; a.volume = 0.95;
+        ringAudioEl = a;
+        const pr = a.play();
+        if (pr) pr.catch(() => { if (ringAudioEl === a) { ringAudioEl = null; startRingMelodyLoop(); } });
+        customOk = true;
+      } catch (e) {}
+    }
+  }
+  if (!customOk) startRingMelodyLoop();
+  try { vibrate([350, 150, 350, 150, 350]); } catch (e) {}
+  ringVibTimer = setInterval(() => { try { vibrate([350, 150, 350]); } catch (e) {} }, 1600);
+  ringStopTimer = setTimeout(stopForegroundRing, 120000);
+}
+function stopForegroundRing(silent) {
+  if (ringMelodyTimer) { clearInterval(ringMelodyTimer); ringMelodyTimer = null; }
+  if (ringVibTimer) { clearInterval(ringVibTimer); ringVibTimer = null; }
+  if (ringStopTimer) { clearTimeout(ringStopTimer); ringStopTimer = null; }
+  try { if (ringAudioEl) { ringAudioEl.pause(); ringAudioEl.removeAttribute('src'); ringAudioEl = null; } } catch (e) {}
+  stopTone();
+  try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
+  if (!silent) { const ov = $('#alarm-ring'); if (ov) ov.hidden = true; }
+}
+
 function playSoundByChoice(choice) {
   initAudio();
   if (choice === 'custom') {
@@ -175,7 +224,7 @@ const defaults = {
   eco: true, // توفير البيانات والبطارية: صوت 64kbps + تخزين مؤقت للتلاوة
   tzOverride: null, // تجاوز يدوي للمنطقة الزمنية المعروضة (null = تلقائي)
   settingsOpen: {}, // حالة طيّ مجموعات الإعدادات
-  prayerSound: 'default', // 'default' | 'built' | 'custom'
+  prayerSound: 'built', // 'built' | 'default' | 'custom' — الافتراضي يرن كالمنبه
   prayerReminders: {
     fajr: { on: true, mins: 10 }, dhuhr: { on: true, mins: 10 },
     asr: { on: true, mins: 10 }, maghrib: { on: true, mins: 5 }, isha: { on: true, mins: 10 },
@@ -213,7 +262,7 @@ function bindPersistenceFlush() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { save(); stopTicker(); stopCompassListener(); }
     else {
-      startTicker(); tick();
+      startTicker(); tick(); checkForegroundReminders();
       const qv = $('#view-qibla'); if (qv && qv.classList.contains('active')) startCompassListener();
     }
   });
@@ -318,9 +367,7 @@ function tick() {
       const key = prayerInfo.next.key + '@' + prayerInfo.next.date.getTime();
       if (alertedFor !== key) {
         alertedFor = key;
-        playSoundByChoice(state.prayerSound);
-        vibrate([150, 80, 150]);
-        toast(`حان الآن وقت صلاة ${prayerInfo.next.name} — تقبل الله`);
+        startForegroundRing(state.prayerSound, `حان الآن وقت صلاة ${prayerInfo.next.name} — تقبل الله`, 'الأذان');
         setTimeout(() => refreshPrayer(true), 1500);
       }
     }
@@ -391,6 +438,17 @@ async function ensureExactAlarmPermission() {
     await LocalNotifications.changeExactNotificationSetting();
     const st2 = await LocalNotifications.checkExactNotificationSetting();
     return !!(st2 && st2.exact_alarm === 'granted');
+  } catch (e) { return true; }
+}
+
+async function ensureFullScreenPermission() {
+  if (!Capacitor.isNativePlatform() || !DeviceSettings) return true;
+  try {
+    const fr = await DeviceSettings.fullScreenStatus();
+    if (!fr || fr.enabled !== false) return true;
+    toast('ليرن التنبيه ملء الشاشة كالمنبه الحقيقي فعّل «ملء الشاشة» من الشاشة التالية');
+    await DeviceSettings.openFullScreenIntentSettings();
+    return false;
   } catch (e) { return true; }
 }
 
@@ -484,6 +542,7 @@ async function scheduleTestNotification() {
       fullScreenIntent: true,
       ongoing: true,
       autoCancel: false,
+      extra: { eslamAlarm: true, kind: 'test', label: 'تنبيه اختباري', sound: 'built' },
       schedule: { at, allowWhileIdle: true },
     }]});
     toast('تمت الجدولة: بعد 15 ثانية سيصلك إشعار اختباري — اقفل الشاشة الآن وانتظره');
@@ -537,9 +596,8 @@ async function syncNotifications(force = false) {
             title: rem.mins > 0 ? `تذكير: صلاة ${PrayerService.PRAYER_NAMES[k]} بعد ${rem.mins} دقيقة` : `حان الآن وقت صلاة ${PrayerService.PRAYER_NAMES[k]}`,
             body: `${PrayerService.PRAYER_NAMES[k]} • ${PrayerService.fmtTime(times[k], pc.tz)} — ${pc.name}`,
             channelId: notifChannelFor(state.prayerSound),
-            fullScreenIntent: true,
-            ongoing: true,
-            autoCancel: false,
+            ...(!rem.mins ? { fullScreenIntent: true, ongoing: true, autoCancel: false } : {}),
+            ...(!rem.mins ? { extra: { eslamAlarm: true, kind: 'prayer', label: `صلاة ${PrayerService.PRAYER_NAMES[k]}`, sound: state.prayerSound } } : {}),
             schedule: { at, allowWhileIdle: true },
           });
         }
@@ -557,6 +615,7 @@ async function syncNotifications(force = false) {
         fullScreenIntent: true,
         ongoing: true,
         autoCancel: false,
+        extra: { eslamAlarm: true, kind: 'custom', label: al.label || 'منبّه', sound: al.sound },
         schedule: { at, allowWhileIdle: true },
       });
     }
@@ -589,9 +648,13 @@ function checkForegroundReminders() {
           const key = 'rem:' + k + '@' + at.getTime();
           if (now >= at && now.getTime() - at.getTime() < 60000 && lastRemindKey !== key) {
             lastRemindKey = key;
-            playSoundByChoice(state.prayerSound);
-            vibrate([120, 60, 120]);
-            toast(rem.mins > 0 ? `تذكير: صلاة ${PrayerService.PRAYER_NAMES[k]} بعد ${rem.mins} دقيقة` : `حان الآن وقت صلاة ${PrayerService.PRAYER_NAMES[k]}`);
+            if (rem.mins > 0) {
+              playSoundByChoice(state.prayerSound);
+              vibrate([120, 60, 120]);
+              toast(`تذكير: صلاة ${PrayerService.PRAYER_NAMES[k]} بعد ${rem.mins} دقيقة`);
+            } else {
+              startForegroundRing(state.prayerSound, `حان الآن وقت صلاة ${PrayerService.PRAYER_NAMES[k]}`, 'الأذان');
+            }
           }
         }
       }
@@ -602,9 +665,7 @@ function checkForegroundReminders() {
       const key = 'al:' + al.id + '@' + now.toDateString();
       if (lastAlarmKey !== key) {
         lastAlarmKey = key;
-        playSoundByChoice(al.sound);
-        vibrate([150, 70, 150]);
-        toast(al.label || 'حان وقت المنبّه');
+        startForegroundRing(al.sound, al.label || 'منبّه', 'منبّه');
       }
     }
   } catch (e) {}
@@ -1860,7 +1921,8 @@ function wireEvents() {
     }
     if (state.notifEnabled && Capacitor.isNativePlatform()) {
       const exactOk = await ensureExactAlarmPermission();
-      if (!exactOk) toast('تنبيه: بدون «المنبهات الدقيقة» قد يتأخر التنبيه عند إغلاق التطبيق — يمكنك تفعيلها لاحقاً من الزر في الإعدادات');
+      if (!exactOk) toast('تنبيه: بدون «المنبهات الدقيقة» قد يتأخر التنبيه عند إغلاق التطبيق — يمكنك تفعيلها لاحقاً من الزر في قسم المنبهات');
+      await ensureFullScreenPermission();
     }
     await syncNotifications(true);
     refreshNotifPermissionStatuses();
@@ -1890,6 +1952,8 @@ function wireEvents() {
       await DeviceSettings.openFullScreenIntentSettings();
     } catch (e) { toast('تعذّر فتح إعدادات ملء الشاشة — افتحها يدوياً: إعدادات النظام ← التطبيقات ← إسلام ← ملء الشاشة'); }
   });
+  const ringStop = $('#alarm-ring-stop');
+  if (ringStop) ringStop.addEventListener('click', () => stopForegroundRing());
   const btnTestAlarm = $('#btn-test-alarm');
   if (btnTestAlarm) btnTestAlarm.addEventListener('click', scheduleTestNotification);
   const btnBattery = $('#btn-battery-settings');
@@ -1994,7 +2058,8 @@ function wireEvents() {
     if (!time) { toast('اختر وقت المنبّه أولاً'); return; }
     state.alarmsCustom.push({ id: state.alarmSeq++, time, label: $('#alarm-label').value.trim(), sound: $('#alarm-sound').value, enabled: true });
     save(); renderAlarms(); await syncNotifications();
-    toast('تمت إضافة المنبّه بنجاح');
+    await ensureFullScreenPermission();
+    toast('تمت إضافة المنبّه بنجاح — سيرن ملء الشاشة كالمنبه عند حلول وقته');
   });
   $('#alarms-list').addEventListener('change', (e) => {
     const t = e.target.closest('[data-alarm-on]'); if (!t) return;
@@ -2090,10 +2155,20 @@ async function init() {
   if (Capacitor.isNativePlatform()) {
     LocalNotifications.getDeliveredNotifications()
       .then(async (d) => {
-        const ids = ((d && d.notifications) || []).map((n) => n.id);
+        const list = (d && d.notifications) || [];
+        const ids = list.map((n) => n.id);
         if (ids.length) await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) });
+        const fresh = list.find((n) => n.extra && n.extra.eslamAlarm);
+        if (fresh) startForegroundRing(fresh.extra.sound || 'built', fresh.extra.label || fresh.title || '', fresh.extra.kind === 'prayer' ? 'الأذان' : 'منبّه');
       })
       .catch(() => {});
+    try {
+      LocalNotifications.addListener('localNotificationActionPerformed', (e) => {
+        const n = e && e.notification;
+        const ex = n && n.extra;
+        if (ex && ex.eslamAlarm) startForegroundRing(ex.sound || 'built', ex.label || n.title || '', ex.kind === 'prayer' ? 'الأذان' : 'منبّه');
+      });
+    } catch (err) {}
   }
   // إعادة جدولة مؤكدة عند كل تشغيل — تستعيد أي جدولة فُقدت بإعادة تشغيل الجهاز أو تحديث التطبيق
   if (state.notifEnabled || (state.alarmsCustom || []).some((a) => a.enabled)) syncNotifications(true);
