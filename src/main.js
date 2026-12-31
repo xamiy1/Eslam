@@ -350,10 +350,17 @@ async function ensurePrayerChannels() {
       sound: 'adhan_tone.wav', importance: 4,
     });
   } catch (e) {}
+  try {
+    await LocalNotifications.createChannel({
+      id: 'eslam-alerts', name: 'تنبيهات التطبيق',
+      description: 'تنبيهات الصلاة والمنبهات بصوت النظام الافتراضي',
+      importance: 4,
+    });
+  } catch (e) {}
 }
 function notifChannelFor(soundChoice) {
-  // 'default' بلا قناة مخصصة = صوت النظام الافتراضي من قناة الإضافة الافتراضية
-  return (soundChoice === 'built' || soundChoice === 'custom') ? 'prayer-adhan' : undefined;
+  // كل تنبيه على قناة صريحة منشأة: الأذان المدمج على 'prayer-adhan'، وصوت النظام على 'eslam-alerts'
+  return (soundChoice === 'built' || soundChoice === 'custom') ? 'prayer-adhan' : 'eslam-alerts';
 }
 function nextAlarmDate(al) {
   const parts = String(al.time || '').split(':').map(Number);
@@ -382,12 +389,46 @@ async function ensureExactAlarmPermission() {
 async function refreshNotifPermissionStatuses() {
   const exEl = $('#exact-status');
   const baEl = $('#battery-status');
-  if (!exEl && !baEl) return;
+  const npEl = $('#notif-perm-status');
+  const pdEl = $('#pending-status');
+  if (!exEl && !baEl && !npEl && !pdEl) return;
   if (!Capacitor.isNativePlatform()) {
     if (exEl) exEl.textContent = 'في المتصفح: التنبيهات الصوتية تعمل أثناء فتح التطبيق فقط — ثبّت نسخة APK لتصلك التنبيهات والتطبيق مغلق تماماً ودون إنترنت.';
     if (baEl) baEl.textContent = '';
+    if (npEl) npEl.textContent = '';
+    if (pdEl) pdEl.textContent = 'اختبار التنبيه متاح داخل نسخة APK فقط.';
     return;
   }
+  try {
+    const cp = await LocalNotifications.checkPermissions();
+    const disp = cp && cp.display;
+    let appEnabled = true;
+    try { if (DeviceSettings) { const ns = await DeviceSettings.notificationStatus(); appEnabled = !ns || ns.enabled !== false; } } catch (e) {}
+    if (npEl) {
+      if (!appEnabled) npEl.textContent = 'إشعارات التطبيق متوقفة من إعدادات النظام — فعّلها من الزر التالي.';
+      else if (disp === 'granted') npEl.textContent = 'إذن الإشعارات مفعّل ✓';
+      else if (disp === 'denied') npEl.textContent = 'إذن الإشعارات مرفوض — لن تظهر أي تنبيهات. امنحه من الزر التالي.';
+      else npEl.textContent = 'لم يُمنح إذن الإشعارات بعد — فعّل «تنبيهات الصلاة» من الأعلى.';
+    }
+  } catch (e) {}
+  try {
+    const pend = await LocalNotifications.getPending();
+    const list = (pend && pend.notifications) || [];
+    const now = Date.now();
+    const upcoming = list
+      .map((n) => ({ n, at: n.schedule && n.schedule.at ? new Date(n.schedule.at).getTime() : 0 }))
+      .filter((x) => x.at > now)
+      .sort((a, b) => a.at - b.at);
+    if (pdEl) {
+      if (upcoming.length) {
+        const nx = upcoming[0];
+        const when = new Date(nx.at).toLocaleString('ar', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        pdEl.textContent = `التنبيهات المجدولة فعلاً على جهازك: ${upcoming.length} — التالي: «${nx.n.title || 'تنبيه'}» ${when}.`;
+      } else {
+        pdEl.textContent = 'لا تنبيهات مجدولة حالياً — فعّل «تنبيهات الصلاة» من الأعلى (سيظهر طلب إذن الإشعارات) واضغط زر الاختبار للتجربة.';
+      }
+    }
+  } catch (e) {}
   try {
     const st = await LocalNotifications.checkExactNotificationSetting();
     const ok = !!(st && st.exact_alarm === 'granted');
@@ -405,6 +446,29 @@ async function refreshNotifPermissionStatuses() {
   } catch (e) {
     if (baEl) baEl.textContent = 'على أجهزة شاومي وسامسونج وهواوي: عطّل «تحسين البطارية» عن هذا التطبيق من إعدادات النظام لضمان وصول التنبيهات والتطبيق مغلق.';
   }
+}
+
+async function scheduleTestNotification() {
+  if (!Capacitor.isNativePlatform()) { toast('اختبار التنبيه متاح داخل تطبيق أندرويد — ثبّت APK للتجربة'); return; }
+  try {
+    const perm = await LocalNotifications.requestPermissions();
+    if (!perm || perm.display !== 'granted') {
+      toast('امنح إذن الإشعارات أولاً من زر «فتح إعدادات إشعارات التطبيق»');
+      refreshNotifPermissionStatuses();
+      return;
+    }
+    await ensurePrayerChannels();
+    const at = new Date(Date.now() + 15000);
+    await LocalNotifications.schedule({ notifications: [{
+      id: 777001,
+      title: 'تنبيه اختباري من تطبيق إسلام',
+      body: 'إذا رأيت هذا الإشعار فالتنبيهات تعمل حتى والتطبيق مغلق. جرّب الاختبار الحقيقي: أغلق التطبيق تماماً وانتظر وقت الصلاة.',
+      channelId: 'prayer-adhan',
+      schedule: { at, allowWhileIdle: true },
+    }]});
+    toast('تمت الجدولة: بعد 15 ثانية سيصلك إشعار اختباري — اقفل الشاشة الآن وانتظره');
+    refreshNotifPermissionStatuses();
+  } catch (e) { toast('تعذّرت جدولة التنبيه الاختباري'); }
 }
 
 function notifSignature() {
@@ -425,12 +489,12 @@ async function syncNotifications(force = false) {
     if (!state.notifEnabled && !(state.alarmsCustom || []).some((a) => a.enabled)) {
       if (ids.length) { try { await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) }); } catch (e) {} }
       state.notifIds = []; state.notifSig = sig; save();
+      refreshNotifPermissionStatuses();
       return;
     }
     const perm = await LocalNotifications.requestPermissions();
     if (!perm || perm.display !== 'granted') {
-      toast('لم يتم منح إذن الإشعارات — فعّله من إعدادات التطبيق');
-      state.notifEnabled = false; save(); syncNotifToggles();
+      toast('إذن الإشعارات غير ممنوح — تظهر التنبيهات بعد منحه من زر «فتح إعدادات إشعارات التطبيق» في الإعدادات (الإعدادات مجدولة وستعمل فور المنح)');
     }
     if (ids.length) { try { await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) }); } catch (e) {} }
     await ensurePrayerChannels();
@@ -478,6 +542,7 @@ async function syncNotifications(force = false) {
       }
     }
     state.notifIds = items.map((i) => i.id); state.notifSig = sig; save();
+    refreshNotifPermissionStatuses();
   } catch (e) { console.warn('LocalNotifications:', e); }
 }
 
@@ -1732,6 +1797,16 @@ function wireEvents() {
     refreshNotifPermissionStatuses();
     toast(ok ? 'المنبهات الدقيقة مفعّلة — التنبيهات ستعمل حتى والتطبيق مغلق' : 'لم يُفعَّل إذن المنبهات الدقيقة بعد');
   });
+  const btnNotifSettings = $('#btn-notif-settings');
+  if (btnNotifSettings) btnNotifSettings.addEventListener('click', async () => {
+    if (!Capacitor.isNativePlatform()) { toast('إعدادات إشعارات التطبيق متاحة داخل تطبيق أندرويد'); return; }
+    try {
+      if (!DeviceSettings) throw new Error('no plugin');
+      await DeviceSettings.openNotificationSettings();
+    } catch (e) { toast('تعذّر فتح إعدادات الإشعارات — افتحها يدوياً: إعدادات النظام ← التطبيقات ← إسلام ← الإشعارات'); }
+  });
+  const btnTestAlarm = $('#btn-test-alarm');
+  if (btnTestAlarm) btnTestAlarm.addEventListener('click', scheduleTestNotification);
   const btnBattery = $('#btn-battery-settings');
   if (btnBattery) btnBattery.addEventListener('click', async () => {
     if (!Capacitor.isNativePlatform()) { toast('إعدادات بطارية التطبيق متاحة داخل تطبيق أندرويد'); return; }
