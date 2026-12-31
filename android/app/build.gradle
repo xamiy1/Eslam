@@ -16,8 +16,23 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // توقيع اختياري: يُفعَّل فقط عند توفر متغيرات بيئة مفتاح التوقيع (KEYSTORE_PATH ...)
+    // في GitHub Actions تُضبط هذه الأسرار في إعدادات المستودع — انظر README.
+    signingConfigs {
+        release {
+            if (System.getenv('KEYSTORE_PATH') != null) {
+                storeFile file(System.getenv('KEYSTORE_PATH'))
+                storePassword System.getenv('KEY_STORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('KEYSTORE_PATH') != null) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
