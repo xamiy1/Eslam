@@ -157,5 +157,5 @@ export const PrayerService = (() => {
     return result;
   }
 
-  return { MAKKAH, PRAYER_KEYS, PRAYER_NAMES, deviceTz, getTimes, getNextPrayerInfo, fmtTime, qiblaBearing, calcQibla, hijriDate, gregorianDate, countdownText, daysUntilRamadan };
+  return { MAKKAH, PRAYER_KEYS, PRAYER_NAMES, deviceTz, todayInTz, getTimes, getNextPrayerInfo, fmtTime, qiblaBearing, calcQibla, hijriDate, gregorianDate, countdownText, daysUntilRamadan };
 })();
