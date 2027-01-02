@@ -48,7 +48,12 @@ jobs:
       - name: Version
         id: ver
         working-directory: driving-game
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          CODE="$(grep -oP 'versionCode\s+\K[0-9]+' android/app/build.gradle | head -1)"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "اللعبة v$VER (versionCode $CODE)"
 
       - name: Install dependencies
         working-directory: driving-game
@@ -62,22 +67,40 @@ jobs:
         working-directory: driving-game
         run: npx cap sync android
 
-      - name: Build debug APK (installable)
+      - name: Build signed release APK (installable)
         working-directory: driving-game/android
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/game-gradle-debug.log"
+          ./gradlew assembleRelease --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/game-gradle-build.log"
+
+      - name: Verify APK signature
+        run: |
+          APK="driving-game/android/app/build/outputs/apk/release/app-release.apk"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          "$BT/zipalign" -c -v 4 "$APK" | tail -2
 
       - name: Prepare game APK
         run: |
-          cp driving-game/android/app/build/outputs/apk/debug/app-debug.apk "OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk"
-          ls -lh OpenWorldDriving-*.apk
+          APK="driving-game/android/app/build/outputs/apk/release/app-release.apk"
+          OUT="OpenWorldDriving-v${{ steps.ver.outputs.version }}-release.apk"
+          cp "$APK" "$OUT"
+          ls -lh "$OUT"
+          echo "sha256=$(sha256sum "$OUT" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        id: apk
+
+      - name: Remove old debug APK from release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "game-v${{ steps.ver.outputs.version }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || exit 0
+          gh release delete-asset "game-v${{ steps.ver.outputs.version }}" "OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk" --repo "$GITHUB_REPOSITORY" -y || true
 
       - name: Upload game APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug-APK
-          path: OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk
+          name: OpenWorldDriving-v${{ steps.ver.outputs.version }}-release-APK
+          path: OpenWorldDriving-v${{ steps.ver.outputs.version }}-release.apk
           if-no-files-found: error
           retention-days: 90
 
@@ -92,12 +115,16 @@ jobs:
             تطبيق مستقل تماماً عن تطبيق إسلام (اسم الحزمة `com.xamiy.openworlddriving`).
 
             ### التثبيت على الهاتف
-            1. اضغط على ملف **OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk** أدناه لتحميله مباشرة.
+            1. اضغط على ملف **OpenWorldDriving-v${{ steps.ver.outputs.version }}-release.apk** أدناه لتحميله مباشرة.
             2. فعّل «التثبيت من مصادر غير معروفة» إن طُلب منك.
-            3. افتح الملف وثبّته، ثم ابدأ القيادة!
+            3. افتح الملف وثبّته، ثم امسك الهاتف **أفقياً** وابدأ القيادة!
 
-            المدينة مفتوحة، سيارات مرور، نقاط تفتيش، خريطة، 3 كاميرات، و3 أوقات لل يوم (نهار/غروب/ليل).
-          files: OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk
+            - إصدار الحزمة: `versionCode ${{ steps.ver.outputs.code }}` · `versionName ${{ steps.ver.outputs.version }}`
+            - التوقيع: مفتاح `openworlddriving` ثابت ومضمّن في المستودع، لذلك تُثبَّت التحديثات فوق النسخ القديمة.
+            - SHA-256: `${{ steps.apk.outputs.sha256 }}`
+
+            المدينة مفتوحة، سيارات مرور، نقاط تفتيش، خريطة، 3 كاميرات، و3 أوقات لليوم (نهار/غروب/ليل).
+          files: OpenWorldDriving-v${{ steps.ver.outputs.version }}-release.apk
           make_latest: false
           overwrite_files: true
 
@@ -106,7 +133,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: game-gradle-logs
-          path: game-gradle-debug.log
+          path: game-gradle-build.log
           if-no-files-found: ignore
           retention-days: 7
 
@@ -114,4 +141,4 @@ jobs:
         run: |
           echo "## 🚗 APK اللعبة جاهز" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "حمّل **OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk** من Artifacts هذا التشغيل وثبّته على هاتفك." >> "$GITHUB_STEP_SUMMARY"
+          echo "حمّل **OpenWorldDriving-v${{ steps.ver.outputs.version }}-release.apk** من صفحة الإصدارات وثبّته على هاتفك." >> "$GITHUB_STEP_SUMMARY"
