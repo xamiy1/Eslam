@@ -10,6 +10,12 @@
 <body>
   <div id="game"></div>
 
+  <!-- تلميح تدوير الهاتف (يظهر فقط بالوضع الطولي) -->
+  <div id="rotate-hint">
+    <div class="rotate-icon">📱</div>
+    <div>أدر الهاتف أفقياً للعب</div>
+  </div>
+
   <!-- الشريط العلوي -->
   <div id="topbar" class="hidden">
     <div class="brand">🚗 عالم القيادة</div>
@@ -28,6 +34,7 @@
       <div class="speed-unit">كم/س</div>
       <div class="gear" id="gear">N</div>
     </div>
+    <div class="slip-ind" id="slip">انزلاق</div>
     <div class="stats-card">
       <div>⭐ <span id="score">0</span> نقطة</div>
       <div>📍 <span id="distance">0</span> كم</div>
@@ -39,13 +46,14 @@
   <!-- إشعار الهدف -->
   <div id="toast" class="hidden"></div>
 
-  <!-- أزرار التحكم باللمس (موضع فيزيائي: يسار التوجيه / يمين البنزين) -->
+  <!-- أزرار التحكم باللمس -->
   <div id="controls" class="hidden">
     <div class="steer-pad">
       <button class="ctrl-btn steer" id="btn-left" aria-label="يسار">◀</button>
       <button class="ctrl-btn steer" id="btn-right" aria-label="يمين">▶</button>
     </div>
     <div class="pedal-pad">
+      <button class="ctrl-btn pedal hand" id="btn-hand" aria-label="فرامل يدوية">✋<span>يدوي</span></button>
       <button class="ctrl-btn pedal brake" id="btn-brake" aria-label="فرامل">▼<span>فرامل</span></button>
       <button class="ctrl-btn pedal gas" id="btn-gas" aria-label="بنزين">▲<span>بنزين</span></button>
     </div>
@@ -61,11 +69,13 @@
         <div>◀ ▶ <span>التوجيه</span></div>
         <div>▲ <span>بنزين</span></div>
         <div>▼ <span>فرامل / رجوع</span></div>
+        <div>✋ <span>فرامل يدوية (انجراف)</span></div>
         <div>🎥 <span>تبديل الكاميرا</span></div>
         <div>☀️ <span>نهار / غروب / ليل</span></div>
         <div>🗺️ <span>الخريطة الكاملة</span></div>
+        <div>🚦 <span>احترم الإشارات</span></div>
       </div>
-      <p class="hint">على الكمبيوتر: WASD أو الأسهم · Space فرامل يدوية · C كاميرا · M خريطة</p>
+      <p class="hint">على الكمبيوتر: WASD أو الأسهم · Space فرامل يدوية · C كاميرا · M خريطة · T الوقت</p>
       <button id="btn-start" class="primary-btn">ابدأ القيادة</button>
       <div class="best">أفضل نتيجة: <span id="best">0</span> ⭐</div>
     </div>

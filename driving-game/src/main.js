@@ -8,18 +8,43 @@ import { drawMinimap, drawFullMap } from './minimap.js';
 const container = document.getElementById('game');
 const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.4 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.35 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.02;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.5, 900);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 1400);
 camera.position.set(0, 12, -20);
 
-const world = createWorld(scene);
-const player = new Car(scene, { color: 0xe63946, isPlayer: true });
-const traffic = new Traffic(scene, isMobile ? 12 : 16);
+// بيئة انعكاسات بسيطة لطلاء السيارات والزجاج
+function makeEnvMap() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, '#6fb0e8');
+  grad.addColorStop(0.48, '#dcecf8');
+  grad.addColorStop(0.52, '#8a939b');
+  grad.addColorStop(1, '#3f4a52');
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const envTex = makeEnvMap();
+scene.environment = envTex;
+
+const world = createWorld(scene, isMobile);
+const player = new Car(scene, { color: 0xe63946, isPlayer: true, type: 'sports' });
+// مادة الزجاج تستقبل البيئة أيضاً
+if (scene.environment) scene.environmentIntensity = 0.75;
+const traffic = new Traffic(scene, isMobile ? 12 : 18, world);
 player.setPosition(spawnPoint().x, spawnPoint().z, spawnPoint().yaw);
 
 // ---------- بوابة نقطة التفتيش ----------
@@ -30,10 +55,8 @@ const ring = new THREE.Mesh(
 );
 ring.position.y = 5.4;
 gate.add(ring);
-const pillar = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.5, 0.5, 10.8, 8),
-  new THREE.MeshBasicMaterial({ color: 0xffc107, transparent: true, opacity: 0.4 })
-);
+const pillarMat = new THREE.MeshBasicMaterial({ color: 0xffc107, transparent: true, opacity: 0.4 });
+const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 10.8, 8), pillarMat);
 pillar.position.set(5.2, 5.4, 0);
 gate.add(pillar);
 const pillar2 = pillar.clone();
@@ -43,7 +66,6 @@ scene.add(gate);
 
 let checkpoint = null;
 function spawnCheckpoint() {
-  // اختر تقاطعاً بعيداً عن السيارة
   const candidates = world.intersections.filter((p) =>
     Math.hypot(p.x - player.x, p.z - player.z) > 140 && Math.abs(p.x) < HALF - 40 && Math.abs(p.z) < HALF - 40
   );
@@ -59,7 +81,7 @@ let state = 'start'; // start | playing | paused | map
 let score = 0;
 let checkpointsHit = 0;
 let timeMode = 0;
-let camMode = 0; // 0 = خلف السيارة، 1 = غطاء المحرك، 2 = علوي
+let camMode = 0; // 0 خلف السيارة، 1 غطاء المحرك، 2 علوي، 3 جانبي
 const bestEl = document.getElementById('best');
 bestEl.textContent = localStorage.getItem('owd_best') || '0';
 
@@ -79,6 +101,7 @@ const el = {
   minimap: document.getElementById('minimap'),
   fullmap: document.getElementById('fullmap'),
   btnTime: document.getElementById('btn-time'),
+  slip: document.getElementById('slip'),
 };
 
 function showToast(text) {
@@ -99,7 +122,8 @@ function startGame() {
 }
 
 function resetGame() {
-  player.setPosition(spawnPoint().x, spawnPoint().z, spawnPoint().yaw);
+  const sp = spawnPoint();
+  player.setPosition(sp.x, sp.z, sp.yaw);
   player.distance = 0;
   score = 0; checkpointsHit = 0;
   spawnCheckpoint();
@@ -109,10 +133,11 @@ function resetGame() {
 
 // ---------- الإدخال ----------
 const keys = {};
-const touch = { left: false, right: false, gas: false, brake: false };
+const touch = { left: false, right: false, gas: false, brake: false, hand: false };
 
 function bindButton(id, key) {
   const btn = document.getElementById(id);
+  if (!btn) return;
   const on = (e) => { e.preventDefault(); touch[key] = true; btn.classList.add('pressed'); };
   const off = (e) => { e.preventDefault(); touch[key] = false; btn.classList.remove('pressed'); };
   btn.addEventListener('pointerdown', on);
@@ -124,6 +149,7 @@ bindButton('btn-left', 'left');
 bindButton('btn-right', 'right');
 bindButton('btn-gas', 'gas');
 bindButton('btn-brake', 'brake');
+bindButton('btn-hand', 'hand');
 
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
@@ -142,13 +168,13 @@ function getInput() {
     steer: (right ? 1 : 0) - (left ? 1 : 0),
     throttle: (touch.gas || keys.ArrowUp || keys.KeyW) ? 1 : 0,
     brake: (touch.brake || keys.ArrowDown || keys.KeyS) ? 1 : 0,
-    handbrake: !!keys.Space,
+    handbrake: touch.hand || !!keys.Space,
   };
 }
 
 function cycleCamera() {
-  camMode = (camMode + 1) % 3;
-  const names = ['كاميرا خلفية', 'كاميرا غطاء المحرك', 'كاميرا علوية'];
+  camMode = (camMode + 1) % 4;
+  const names = ['كاميرا خلفية', 'كاميرا غطاء المحرك', 'كاميرا علوية', 'كاميرا جانبية'];
   showToast('🎥 ' + names[camMode]);
 }
 function cycleTime() {
@@ -178,37 +204,58 @@ document.getElementById('btn-cam').addEventListener('click', cycleCamera);
 document.getElementById('btn-map').addEventListener('click', toggleMap);
 document.getElementById('btn-pause').addEventListener('click', togglePause);
 
-// ---------- تحديث الكاميرا ----------
+// ---------- الكاميرا ----------
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
+const camTarget = new THREE.Vector3();
+let shake = 0;
 function updateCamera(dt) {
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+  const speed = Math.min(1, Math.abs(player.speedKmh) / 170);
   if (camMode === 0) {
-    const speed = Math.min(1, Math.abs(player.speedKmh) / 180);
-    const dist = 9.5 + speed * 3.5;
-    camPos.set(player.x - sin * dist, 4.4 + speed * 0.8, player.z - cos * dist);
-    camLook.set(player.x + sin * 6, 1.6, player.z + cos * 6);
-    camera.position.lerp(camPos, Math.min(1, dt * 6));
+    const dist = 9.2 + speed * 3.2;
+    camPos.set(player.x - sin * dist, 4.3 + speed * 1.1, player.z - cos * dist);
+    camLook.set(player.x + sin * 7, 1.55, player.z + cos * 7);
+    camera.position.lerp(camPos, Math.min(1, dt * 7));
   } else if (camMode === 1) {
-    camPos.set(player.x + sin * 0.6, 1.65, player.z + cos * 0.6);
-    camLook.set(player.x + sin * 20, 1.5, player.z + cos * 20);
+    camPos.set(player.x + sin * 0.35, 1.28, player.z + cos * 0.35);
+    camLook.set(player.x + sin * 24, 1.35, player.z + cos * 24);
     camera.position.copy(camPos);
-  } else {
-    camPos.set(player.x, 42, player.z - 6);
+  } else if (camMode === 2) {
+    camPos.set(player.x - sin * 6, 40, player.z - cos * 6);
     camLook.set(player.x, 0, player.z);
     camera.position.lerp(camPos, Math.min(1, dt * 5));
+  } else {
+    camPos.set(player.x - cos * 11, 3.6, player.z + sin * 11);
+    camLook.set(player.x, 1.2, player.z);
+    camera.position.lerp(camPos, Math.min(1, dt * 5));
   }
-  camera.lookAt(camLook);
+  // اهتزاز عند التصادم
+  if (player.impact > 0.02) {
+    shake = player.impact * 0.55;
+    camPos.x += (Math.random() - 0.5) * shake;
+    camPos.y += (Math.random() - 0.5) * shake;
+    camera.position.x += (Math.random() - 0.5) * shake;
+    camera.position.y += (Math.random() - 0.5) * shake;
+  }
+  camTarget.lerp(camLook, Math.min(1, dt * (camMode === 1 ? 30 : 9)));
+  camera.lookAt(camTarget);
+  // شدّة مجال الرؤية مع السرعة
+  const fovTarget = camMode === 1 ? 72 : 60 + speed * 12;
+  camera.fov += (fovTarget - camera.fov) * Math.min(1, dt * 3);
+  camera.updateProjectionMatrix();
 }
 
 // ---------- HUD ----------
 let mapTick = 0;
-function updateHud() {
-  el.speed.textContent = player.speedKmh;
-  el.gear.textContent = player.speedKmh === 0 ? 'N' : (player.speedKmh < 4 ? 'R' : 'D');
+function updateHud(info) {
+  el.speed.textContent = info.speedKmh;
+  const gearNames = ['R', '1', '2', '3', '4', '5'];
+  el.gear.textContent = info.vf < -0.4 ? 'R' : (info.speedKmh < 1 ? 'N' : String(info.gear));
   el.score.textContent = score;
   el.distance.textContent = (player.distance / 1000).toFixed(2);
   el.checkpoints.textContent = checkpointsHit;
+  if (el.slip) el.slip.style.opacity = info.slip > 0.25 ? '1' : '0';
 }
 
 // ---------- الحلقة الرئيسية ----------
@@ -218,12 +265,19 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
+  // العالم يعمل دائماً حتى في شاشة البداية
+  world.update(dt);
+  world.updateSun(player.x, player.z);
+
   if (state === 'playing') {
     const info = player.update(dt, getInput(), world.colliders);
     traffic.update(dt, player);
+    // إشارات انعطاف اللاعب تعمل تلقائياً عند التوجيه بسرعة
+    const wantSignal = Math.abs(player.steer) > 0.55 && player.speedKmh > 12;
+    player.signal = wantSignal ? (player.steer > 0 ? 1 : -1) : 0;
     if (info.speedKmh > 0) score += Math.floor(info.speedKmh * dt * 0.05);
 
-    if (checkpoint && Math.hypot(player.x - checkpoint.x, player.z - checkpoint.z) < 8) {
+    if (checkpoint && Math.hypot(player.x - checkpoint.x, player.z - checkpoint.z) < 8.5) {
       score += 100; checkpointsHit++;
       const best = Number(localStorage.getItem('owd_best') || 0);
       if (score > best) localStorage.setItem('owd_best', String(score));
@@ -231,7 +285,10 @@ function animate() {
       showToast('⭐ +100 نقطة! هدف جديد');
       spawnCheckpoint();
     }
-    updateHud();
+    updateHud(info);
+  } else {
+    // في القوائم: أضف دوران العجلات ببطء للسيارات الأخرى
+    traffic.update(dt, player);
   }
 
   // نبض البوابة
