@@ -65,4 +65,3 @@ index 0b826a5..54a9593 100644
  
          // Build action types
          String actionTypeId = localNotification.getActionTypeId();
- 
