@@ -5,13 +5,15 @@
 ## تحميل اللعبة على الهاتف (الرابط المباشر)
 
 📥 **تحميل مباشر لأحدث نسخة:**
-`https://github.com/xamiy1/Eslam/releases/download/game-v1.0.0/OpenWorldDriving-v1.0.0-debug.apk`
+`https://github.com/xamiy1/Eslam/releases/download/game-v1.0.0/OpenWorldDriving-v1.0.0-release.apk`
 
 أو من صفحة الإصدارات: `https://github.com/xamiy1/Eslam/releases/tag/game-v1.0.0`
 
-1. افتح الرابط أعلاه في متصفح هاتفك لتحميل ملف `.apk` مباشرة.
+1. افتح الرابط أعلاه في متصفح هاتفك لتحميل ملف `.apk` مباشرة (نسخة `release` موقّعة بمفتاح ثابت — تُثبَّت فوق أي تحديث قادم).
 2. افتح الملف المُحمّل وثبّته بعد السماح بالتثبيت من مصادر غير معروفة.
 3. **أمسك الهاتف بالعرض (أفقياً)** — اللعبة تعمل بالوضع الأفقي فقط.
+
+> ملاحظة: النسخة السابقة `-debug.apk` كانت موقّعة بمفتاح تصحيح مؤقت، ولذلك كانت بعض الهواتف ترفضها برسالة «الحزمة غير صالحة». الآن يُوقَّع التطبيق بمفتاح إصدار ثابت (`openworlddriving-release.jks`) ويُتحقق من التوقيع والمحاذاة (apksigner + zipalign) في كل بناء. `versionCode` أصبح 2.
 
 > لإعادة البناء يدوياً: تبويب **Actions** ← سير العمل **Build Driving Game APK (OpenWorldDriving)** ← **Run workflow**. اللعبة معزولة في مجلد `driving-game/` ولها `package.json` و`android/` واسم حزمة `com.xamiy.openworlddriving` خاص بها.
 
