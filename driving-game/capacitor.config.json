@@ -1,0 +1,14 @@
+{
+  "appId": "com.xamiy.openworlddriving",
+  "appName": "عالم القيادة",
+  "webDir": "dist",
+  "backgroundColor": "#0b1626",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "webContentsDebuggingEnabled": false
+}

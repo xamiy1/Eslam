@@ -1,0 +1,97 @@
+name: Build Driving Game APK (OpenWorldDriving)
+
+# بناء مستقل تماماً للعبة «عالم القيادة» من مجلد driving-game/
+# لا يمسّ تطبيق إسلام ولا ملفاته، وينتج APK منفصلاً قابلاً للتثبيت
+on:
+  push:
+    paths:
+      - 'driving-game/**'
+      - '.github/workflows/build-game-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-game-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-game-apk:
+    name: Build OpenWorldDriving APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: driving-game/package-lock.json
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Setup Android SDK (API 35)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Version
+        id: ver
+        working-directory: driving-game
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        working-directory: driving-game
+        run: npm ci
+
+      - name: Build web game (Vite)
+        working-directory: driving-game
+        run: npm run build
+
+      - name: Sync Capacitor (Android)
+        working-directory: driving-game
+        run: npx cap sync android
+
+      - name: Build debug APK (installable)
+        working-directory: driving-game/android
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/game-gradle-debug.log"
+
+      - name: Prepare game APK
+        run: |
+          cp driving-game/android/app/build/outputs/apk/debug/app-debug.apk "OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk"
+          ls -lh OpenWorldDriving-*.apk
+
+      - name: Upload game APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug-APK
+          path: OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Gradle logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-gradle-logs
+          path: game-gradle-debug.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Summary
+        run: |
+          echo "## 🚗 APK اللعبة جاهز" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "حمّل **OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk** من Artifacts هذا التشغيل وثبّته على هاتفك." >> "$GITHUB_STEP_SUMMARY"
