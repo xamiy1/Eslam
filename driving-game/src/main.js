@@ -13,14 +13,15 @@ const renderer = new THREE.WebGLRenderer({
   antialias: !isMobile, powerPreference: 'high-performance',
   stencil: false,
 });
-const maxDpr = isMobile ? 1.3 : 2;
+const maxDpr = isMobile ? 1.0 : 1.75;
 let dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 renderer.setPixelRatio(dpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
+// الظلال: على الحاسوب فقط (الهواتف الضعيفة لا تتحمّل shadow map)
+renderer.shadowMap.enabled = !isMobile;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
@@ -55,6 +56,9 @@ const sunSprite = new THREE.Mesh(
 scene.add(sunSprite);
 
 const world = createWorld(scene, isMobile);
+// خريطة التضاريس الحقيقية (تُرسم مرة واحدة وتُستخدم في الخريطة المصغّرة والكاملة)
+let terrainCanvas = null;
+try { terrainCanvas = world.drawTerrainMap(7600, isMobile ? 384 : 512); } catch (e) { terrainCanvas = null; }
 
 // ---------- حالة اللعبة ----------
 let state = 'start'; // start | playing | paused | map
@@ -173,7 +177,7 @@ function resizePreview() {
 // ---------- بناء اللاعب + المرور ----------
 const player = new Car(scene, { color: carColor, type: carType, isPlayer: true, world });
 player.setPosition(spawnPoint().x, spawnPoint().z, spawnPoint().yaw);
-const traffic = new Traffic(scene, isMobile ? 26 : 42, world);
+const traffic = new Traffic(scene, isMobile ? 16 : 30, world);
 
 // ---------- بوابة نقطة التفتيش ----------
 const gate = new THREE.Group();
@@ -459,6 +463,7 @@ const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 const camTarget = new THREE.Vector3(0, 1.5, 0);
 let shake = 0;
+let crashCooldown = false;
 function updateCamera(dt) {
   const sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
   const speed = Math.min(1, Math.abs(player.speedKmh) / 170);
@@ -539,16 +544,23 @@ function animate() {
 
   // تكيّف الجودة: إن كانت الإطارات بطيئة، إخفاء الظلال وخفض الدقة
   fpsAcc += rawDt; fpsFrames++;
-  if (fpsAcc > 2.5) {
+  if (fpsAcc > 2.0) {
     const fps = fpsFrames / fpsAcc;
-    if (fps < 26 && qualityMode < 2) {
+    if (fps < 30 && qualityMode < 3) {
       qualityMode++;
       if (qualityMode === 1) {
         renderer.shadowMap.enabled = false;
         renderer.shadowMap.needsUpdate = true;
-        renderer.setPixelRatio(1);
+        renderer.setPixelRatio(Math.min(dpr, 1));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      } else if (qualityMode === 2) {
+        renderer.setPixelRatio(0.8);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        scene.fog.far = Math.min(scene.fog.far, 1100);
       } else {
-        renderer.setPixelRatio(0.75);
+        renderer.setPixelRatio(0.65);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        el.minimap.style.display = 'none';
       }
     }
     fpsAcc = 0; fpsFrames = 0;
@@ -560,10 +572,11 @@ function animate() {
   if (state === 'playing') {
     const info = player.update(dt, getInput(), world.colliders);
     traffic.update(dt, player);
+    if (player.impact > 0.25 && !crashCooldown) { audio.crash(player.impact); crashCooldown = true; setTimeout(() => { crashCooldown = false; }, 600); }
     const wantSignal = Math.abs(player.steer) > 0.55 && player.speedKmh > 12;
     player.signal = wantSignal ? (player.steer > 0 ? 1 : -1) : 0;
     if (info.speedKmh > 0) score += Math.floor(info.speedKmh * dt * 0.05);
-    audio.update(dt, info.rpm, info.speedKmh, getInput().throttle, info.offroad, player.braking);
+    audio.update(dt, info.rpm, info.speedKmh, getInput().throttle, info.offroad, player.braking, info.slip, info.gear);
 
     if (checkpoint && Math.hypot(player.x - checkpoint.x, player.z - checkpoint.z) < 8.5) {
       score += 100; checkpointsHit++;
@@ -599,8 +612,8 @@ function animate() {
     ring.scale.setScalar(1 + Math.sin(t * 4) * 0.05);
   }
 
-  if (state === 'map') drawFullMap(el.fullmap, player, traffic, checkpoint);
-  else if (mapTick++ % 3 === 0) drawMinimap(el.minimap, player, traffic, checkpoint);
+  if (state === 'map') drawFullMap(el.fullmap, player, traffic, checkpoint, terrainCanvas);
+  else if (mapTick++ % 3 === 0) drawMinimap(el.minimap, player, traffic, checkpoint, terrainCanvas);
 
   updateCamera(dt);
   renderer.render(scene, camera);

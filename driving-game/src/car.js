@@ -6,6 +6,43 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // نصف قطر خريطة المدينة على المحور: نستخدم المسافة إلى أقرب حافة شبكة طرق
 const GEAR_RATIOS = [3.5, 2.25, 1.55, 1.12, 0.85];
 
+
+// ---------- فهرس شبكي للمصادمات ----------
+function buildColliderGrid(colliders) {
+  const CELL = 60;
+  const map = new Map();
+  const key = (ix, iz) => ix * 100003 + iz;
+  for (const b of colliders) {
+    const x0 = Math.floor(b.minX / CELL), x1 = Math.floor(b.maxX / CELL);
+    const z0 = Math.floor(b.minZ / CELL), z1 = Math.floor(b.maxZ / CELL);
+    for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+      const k = key(ix, iz);
+      let arr = map.get(k);
+      if (!arr) { arr = []; map.set(k, arr); }
+      arr.push(b);
+    }
+  }
+  const seen = new Set();
+  return {
+    query(x, z, r) {
+      const out = [];
+      const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL);
+      const z0 = Math.floor((z - r) / CELL), z1 = Math.floor((z + r) / CELL);
+      seen.clear();
+      for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+        const arr = map.get(key(ix, iz));
+        if (!arr) continue;
+        for (const b of arr) {
+          if (seen.has(b)) continue;
+          seen.add(b);
+          out.push(b);
+        }
+      }
+      return out;
+    },
+  };
+}
+
 export class Car {
   constructor(scene, opts = {}) {
     this.isPlayer = !!opts.isPlayer;
@@ -57,6 +94,15 @@ export class Car {
     const scene = this.mesh.parent;
     if (scene) scene.remove(this.mesh);
     const keepX = this.x, keepZ = this.z, keepYaw = this.yaw;
+    // حرّر مواد الموديل القديم الفريدة (الأشكال مشتركة ومخزّنة فلا تُحرَّر)
+    try {
+      const old = this.parts;
+      old.tailMat.dispose(); old.headMat.dispose();
+      old.signalLMat.dispose(); old.signalRMat.dispose();
+      old.bodyGroup.traverse((o) => {
+        if (o.isMesh && o.material && o.material.userData?.perCar) o.material.dispose();
+      });
+    } catch (e) { /* ignore */ }
     this.parts = createCarModel(color, this.type);
     this.mesh = this.parts.group;
     this.signalMat = this.parts.signalMat;
@@ -207,8 +253,12 @@ export class Car {
 
   resolveCollisions(colliders) {
     const r = this.parts.width * 0.72;
-    for (let k = 0; k < colliders.length; k++) {
-      const b = colliders[k];
+    // فهرس شبكي للمصادمات (مرة واحدة) — يقلّل الفحص من آلاف إلى عدد قليل لكل إطار
+    let grid = Car._colliderGrid;
+    if (!grid) grid = Car._colliderGrid = buildColliderGrid(colliders);
+    const nearby = grid.query(this.x, this.z, r + 2);
+    for (let k = 0; k < nearby.length; k++) {
+      const b = nearby[k];
       if (this.x < b.minX - r || this.x > b.maxX + r || this.z < b.minZ - r || this.z > b.maxZ + r) continue;
       // المصادمات المنخفضة (حواجز) تتجاهلها السيارة إذا كانت تحلّق فوقها
       if (b.low && this.y > 1.6) continue;
@@ -283,9 +333,12 @@ export class Car {
     if (this.signal !== 0) {
       this.signalPhase += dt * 6.5;
       const on = Math.sin(this.signalPhase) > 0 ? 2.6 : 0;
-      P.signalMat.emissiveIntensity = on;
+      // إشارة اليسار واليمين منفصلتان الآن
+      P.signalLMat.emissiveIntensity = this.signal < 0 ? on : 0;
+      P.signalRMat.emissiveIntensity = this.signal > 0 ? on : 0;
     } else {
-      P.signalMat.emissiveIntensity = 0;
+      P.signalLMat.emissiveIntensity = 0;
+      P.signalRMat.emissiveIntensity = 0;
     }
   }
 }

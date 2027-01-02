@@ -1,78 +1,160 @@
-// مولّد أصوات بسيط عبر Web Audio (بدون ملفات صوتية)
+// ============================================================================
+//  محرّك الأصوات — Web Audio API (بدون أي ملفات صوتية، خفيف جداً على الرام)
+//  • محرك: موجات sawtooth + square عبر مُرشّح + نغمة RPM متغيّرة + اهتزاز
+//  • إطار: ضجيج أبيض عبر bandpass يتغيّر تردّده مع السرعة
+//  • صافرة انزلاق (drift) عند فقدان التماسك
+//  • صوت تصادم قصير
+//  • محيط: رياح/مدينة خفيفة (ضجيج منخفض التردّد)
+// ============================================================================
 export class CarAudio {
   constructor() {
     this.ctx = null;
     this.ready = false;
-    this.enabled = false;
-    this.osc = null;
-    this.gain = null;
-    this.noise = null;
-    this.noiseGain = null;
+    this.enabled = true;
+    this.muted = false;
+    this.nodes = {};
   }
 
-  /** يُستدعى عند أول لمسة/زر (سياسة المتصفحات للملفات الصوتية) */
   start() {
     if (this.ready) { this.resume(); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.0;
-      this.master.connect(this.ctx.destination);
+      const ctx = new AC();
+      this.ctx = ctx;
 
-      // صوت المحرك: موجتا منشار ومربع مضبوطتان بالتردد
-      this.osc = this.ctx.createOscillator();
-      this.osc.type = 'sawtooth';
-      this.osc.frequency.value = 60;
-      const osc2 = this.ctx.createOscillator();
-      osc2.type = 'square';
-      osc2.frequency.value = 30;
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 900;
-      this.gain = this.ctx.createGain();
-      this.gain.gain.value = 0.18;
-      this.osc.connect(lp); osc2.connect(lp);
-      lp.connect(this.gain); this.gain.connect(this.master);
-      this.osc.start(); osc2.start();
-      this.osc2 = osc2;
+      // ---- سلسلة الماستر ----
+      const master = ctx.createGain();
+      master.gain.value = 0.0;              // يبدأ من الصفر ثم يرتفع تدريجياً
+      master.connect(ctx.destination);
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.ratio.value = 6; comp.attack.value = 0.01;
+      comp.connect(master);
+      this.nodes.master = master; this.nodes.comp = comp;
 
-      // ضجيج الإطارات: مصدر ضجيج أبيض عبر مرشّح
-      const len = this.ctx.sampleRate * 2;
-      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      // ---- المحرك: 3 مذبذبات (نبضات إشعال) + مرشّحان ----
+      const engGain = ctx.createGain();
+      engGain.gain.value = 0.0;
+      engGain.connect(comp);
+      const engFilter = ctx.createBiquadFilter();
+      engFilter.type = 'lowpass';
+      engFilter.frequency.value = 640;
+      engFilter.Q.value = 3.5;
+      engFilter.connect(engGain);
+      const oscA = ctx.createOscillator(); oscA.type = 'sawtooth'; oscA.frequency.value = 55;
+      const oscB = ctx.createOscillator(); oscB.type = 'square'; oscB.frequency.value = 27.5;
+      const oscC = ctx.createOscillator(); oscC.type = 'triangle'; oscC.frequency.value = 110;
+      const gA = ctx.createGain(); gA.gain.value = 0.55;
+      const gB = ctx.createGain(); gB.gain.value = 0.3;
+      const gC = ctx.createGain(); gC.gain.value = 0.18;
+      oscA.connect(gA); oscB.connect(gB); oscC.connect(gC);
+      gA.connect(engFilter); gB.connect(engFilter); gC.connect(engFilter);
+      oscA.start(); oscB.start(); oscC.start();
+      this.nodes.eng = { gain: engGain, filter: engFilter, a: oscA, b: oscB, c: oscC };
+
+      // ---- ضجيج أبيض مشترك (buffer واحد) ----
+      const len = ctx.sampleRate * 1.5;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = buf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-      this.noise = this.ctx.createBufferSource();
-      this.noise.buffer = buf; this.noise.loop = true;
-      const nf = this.ctx.createBiquadFilter();
-      nf.type = 'bandpass'; nf.frequency.value = 480; nf.Q.value = 0.6;
-      this.noiseGain = this.ctx.createGain();
-      this.noiseGain.gain.value = 0.0;
-      this.noise.connect(nf); nf.connect(this.noiseGain); this.noiseGain.connect(this.master);
-      this.noise.start();
+      this.noiseBuf = buf;
+
+      // الإطارات
+      const tyreSrc = ctx.createBufferSource(); tyreSrc.buffer = buf; tyreSrc.loop = true;
+      const tyreFilter = ctx.createBiquadFilter(); tyreFilter.type = 'bandpass';
+      tyreFilter.frequency.value = 520; tyreFilter.Q.value = 0.7;
+      const tyreGain = ctx.createGain(); tyreGain.gain.value = 0;
+      tyreSrc.connect(tyreFilter); tyreFilter.connect(tyreGain); tyreGain.connect(comp);
+      tyreSrc.start();
+      this.nodes.tyre = { filter: tyreFilter, gain: tyreGain };
+
+      // رياح (ضوضاء منخفضة التردد)
+      const windSrc = ctx.createBufferSource(); windSrc.buffer = buf; windSrc.loop = true;
+      const windFilter = ctx.createBiquadFilter(); windFilter.type = 'lowpass';
+      windFilter.frequency.value = 420;
+      const windGain = ctx.createGain(); windGain.gain.value = 0;
+      windSrc.connect(windFilter); windFilter.connect(windGain); windGain.connect(comp);
+      windSrc.start();
+      this.nodes.wind = { filter: windFilter, gain: windGain };
+
+      // صافرة الانزلاق
+      const slipSrc = ctx.createBufferSource(); slipSrc.buffer = buf; slipSrc.loop = true;
+      const slipFilter = ctx.createBiquadFilter(); slipFilter.type = 'highpass';
+      slipFilter.frequency.value = 1800; slipFilter.Q.value = 2.2;
+      const slipGain = ctx.createGain(); slipGain.gain.value = 0;
+      slipSrc.connect(slipFilter); slipFilter.connect(slipGain); slipGain.connect(comp);
+      slipSrc.start();
+      this.nodes.slip = { filter: slipFilter, gain: slipGain };
+
       this.ready = true;
-      this.enabled = true;
-    } catch (e) { /* الصوت غير متاح */ }
+      master.gain.setTargetAtTime(0.85, ctx.currentTime, 0.35);
+    } catch (e) { this.ready = false; }
   }
 
-  resume() {
-    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-  }
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); }
+
   mute(on) {
-    this.enabled = !on;
-    if (this.master) this.master.gain.value = on ? 0 : 0.5;
+    this.muted = !!on;
+    if (this.nodes.master && this.ctx) {
+      this.nodes.master.gain.setTargetAtTime(on ? 0 : 0.85, this.ctx.currentTime, 0.08);
+    }
   }
 
-  /** تحديث نغمة المحرك حسب RPM والسرعة */
-  update(dt, rpm, speedKmh, throttle, offroad, braking) {
-    if (!this.ready || !this.enabled) return;
-    if (this.ctx.state === 'suspended') return;
-    if (this.master.gain.value < 0.01) this.master.gain.value = 0.5;
-    const f = 42 + rpm * 155 + Math.min(60, speedKmh) * 0.35;
-    this.osc.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.05);
-    this.osc2.frequency.setTargetAtTime(f * 0.5, this.ctx.currentTime, 0.05);
-    this.gain.gain.setTargetAtTime(0.06 + rpm * 0.12 + throttle * 0.06, this.ctx.currentTime, 0.08);
-    const nTarget = Math.min(0.11, speedKmh / 1300 + (offroad ? 0.05 : 0) + (braking ? 0.03 : 0));
-    this.noiseGain.gain.setTargetAtTime(nTarget, this.ctx.currentTime, 0.1);
+  setEngineOff(off) {
+    if (this.nodes.master && this.ctx && !this.muted) {
+      this.nodes.master.gain.setTargetAtTime(off ? 0 : 0.85, this.ctx.currentTime, 0.25);
+    }
+  }
+
+  /** صوت تصادم قصير */
+  crash(intensity = 0.5) {
+    if (!this.ready || this.muted) return;
+    try {
+      const ctx = this.ctx, t = ctx.currentTime;
+      const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass';
+      f.frequency.value = 220 + Math.random() * 180; f.Q.value = 0.9;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(Math.min(0.7, 0.25 + intensity * 0.5), t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      src.connect(f); f.connect(g); g.connect(this.nodes.comp);
+      src.start(t, Math.random()); src.stop(t + 0.3);
+    } catch (e) { /* ignore */ }
+  }
+
+  /**
+   * تحديث الأصوات كل إطار
+   * @param {number} rpm 0..1
+   * @param {number} speedKmh
+   * @param {number} throttle 0..1
+   * @param {boolean} offroad
+   * @param {boolean} braking
+   * @param {number} slip 0..1
+   * @param {number} gear 0..5
+   */
+  update(dt, rpm, speedKmh, throttle, offroad, braking, slip = 0, gear = 1) {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, n = this.nodes, t = ctx.currentTime;
+    if (ctx.state === 'suspended') return;
+    // نغمة المحرك: ترددات أعلى مع RPM + قفزة قصيرة عند تغيير السرعة
+    const base = 40 + rpm * 190 + gear * 3;
+    n.eng.a.frequency.setTargetAtTime(base, t, 0.04);
+    n.eng.b.frequency.setTargetAtTime(base * 0.5, t, 0.04);
+    n.eng.c.frequency.setTargetAtTime(base * 2.02, t, 0.05);
+    n.eng.filter.frequency.setTargetAtTime(420 + rpm * 1900 + throttle * 900, t, 0.05);
+    n.eng.gain.gain.setTargetAtTime(0.05 + rpm * 0.12 + throttle * 0.07, t, 0.07);
+
+    // الإطارات: تردد أعلى مع السرعة
+    const sp = Math.min(1, speedKmh / 190);
+    n.tyre.filter.frequency.setTargetAtTime(380 + sp * 1500, t, 0.1);
+    n.tyre.gain.gain.setTargetAtTime(sp * 0.075 + (offroad ? 0.06 : 0) + (braking ? 0.025 : 0), t, 0.12);
+
+    // الرياح
+    n.wind.filter.frequency.setTargetAtTime(260 + sp * 700, t, 0.15);
+    n.wind.gain.gain.setTargetAtTime(sp * 0.05 + sp * sp * 0.05, t, 0.2);
+
+    // صافرة الانزلاق
+    n.slip.gain.gain.setTargetAtTime(slip > 0.35 ? Math.min(0.12, (slip - 0.3) * 0.2) : 0, t, 0.08);
+    n.slip.filter.frequency.setTargetAtTime(1500 + slip * 1400, t, 0.15);
   }
 }

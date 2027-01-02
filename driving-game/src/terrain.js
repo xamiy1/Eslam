@@ -29,12 +29,19 @@ function baseHeight(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
   const m = smoothstep(cityHalf + 45, cityHalf + 330, edge);
   if (m <= 0) return 0;
+  // طبقات ضوضاء جيبية متعددة الأطوال لتمنح أشكالاً جبلية متنوعة (قمم، أودية، سفوح)
   const a = Math.sin(x * 0.0031) * Math.cos(z * 0.0028);
   const b = Math.sin((x + z) * 0.0047) * 0.55;
   const c = Math.cos((x - z) * 0.0021) * 0.45;
-  const h = 46 + 30 * a + 17 * b + 13 * c;
+  const d = Math.sin(x * 0.0087 + 1.3) * Math.cos(z * 0.0079 - 0.7) * 0.35;
+  const f = Math.cos((x * 0.5 - z) * 0.0125) * 0.22;
+  // سلسلة جبال بعيدة أعلى تدريجياً مع المسافة
   const far = smoothstep(cityHalf + 240, cityHalf + 1050, edge);
-  return Math.max(0, (h + far * 62) * m);
+  // أودية منخفضة (ضجيج سالب) تُنشئ مسارات طبيعية
+  const valley = Math.min(0, Math.sin(x * 0.0023 + z * 0.0019) * 0.5 - 0.16);
+  let h = 44 + 30 * a + 17 * b + 13 * c + 12 * d + 8 * f + 14 * valley;
+  h += far * 78;
+  return Math.max(0, h * m);
 }
 
 /** ارتفاع التضاريس (متر) — مسطّح داخل المدينة، تلال وجبال حولها */
@@ -398,4 +405,54 @@ export function createMountainRoad(scene, isMobile = false) {
   }
 
   return { mesh: roadMesh, samples, length: L, roadDistance, drivePos, isMountain, tunnel: tun, roadHalf: ROAD_HALF };
+}
+
+
+// ---------- خريطة التضاريس الحقيقية (للخريطة المصغّرة/الكاملة) ----------
+/** تُرسم مرة واحدة إلى Canvas وتُعرض في الخريطة: تلوين ارتفاع/انحدار/ماء */
+export function createTerrainMapTexture(span = 7600, res = 512) {
+  const c = document.createElement('canvas');
+  c.width = c.height = res;
+  const g = c.getContext('2d');
+  const half = span / 2;
+  const step = span / res;
+  const img = g.createImageData(res, res);
+  const d = img.data;
+  const h0 = heightAt(0, 0);
+  void h0;
+  for (let py = 0; py < res; py++) {
+    for (let px = 0; px < res; px++) {
+      const x = -half + px * step;
+      const z = -half + py * step;
+      const h = heightAt(x, z);
+      const e = 12;
+      const sl = Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
+      // تدرّج طبيعي: أخضر منخفض → أصفر → بني → رمادي صخري → أبيض ثلجي
+      let r = 60, gg = 110, b = 52;
+      const t1 = Math.min(1, h / 60);
+      r = 60 + t1 * 40; gg = 110 - t1 * 20; b = 52 + t1 * 10;
+      if (h > 45) {
+        const t2 = Math.min(1, (h - 45) / 45);
+        r = 100 - t2 * 10; gg = 90 + t2 * 8; b = 62 + t2 * 26;
+      }
+      if (h > 90) {
+        const t3 = Math.min(1, (h - 90) / 45);
+        r = 90 + t3 * 140; gg = 98 + t3 * 130; b = 88 + t3 * 125;
+      }
+      // انحدار → رمادي صخري أغمق
+      const shade = 1 - Math.min(0.45, sl * 0.7);
+      r *= shade; gg *= shade; b *= shade;
+      // داخل المدينة: إسفلت/مبانٍ رمادي مزرق
+      if (Math.max(Math.abs(x), Math.abs(z)) < cityHalf + 10) {
+        r = 34; gg = 46; b = 60;
+      }
+      const i = (py * res + px) * 4;
+      d[i] = Math.max(0, Math.min(255, r));
+      d[i + 1] = Math.max(0, Math.min(255, gg));
+      d[i + 2] = Math.max(0, Math.min(255, b));
+      d[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
 }
