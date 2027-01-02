@@ -53,7 +53,7 @@ diff --git a/node_modules/@capacitor/local-notifications/android/src/main/java/c
 index 0b826a5..54a9593 100644
 --- a/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java
 +++ b/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java
-@@ -253,6 +253,10 @@ public class LocalNotificationManager {
+@@ -253,6 +253,11 @@ public class LocalNotificationManager {
          }
          PendingIntent pendingIntent = PendingIntent.getActivity(context, localNotification.getId(), intent, flags);
          mBuilder.setContentIntent(pendingIntent);
