@@ -99,7 +99,7 @@ jobs:
             المدينة مفتوحة، سيارات مرور، نقاط تفتيش، خريطة، 3 كاميرات، و3 أوقات لل يوم (نهار/غروب/ليل).
           files: OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk
           make_latest: false
-          allowUpdates: true
+          overwrite_files: true
 
       - name: Upload Gradle logs (on failure)
         if: failure()
