@@ -60,6 +60,7 @@ index 0b826a5..54a9593 100644
 +        if (localNotification.isFullScreenIntent()) {
 +            mBuilder.setFullScreenIntent(pendingIntent, true);
 +            mBuilder.setCategory(NotificationCompat.CATEGORY_ALARM);
++            mBuilder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
 +        }
  
          // Build action types
