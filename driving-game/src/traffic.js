@@ -34,7 +34,32 @@ export class Traffic {
     this.scene = scene;
     this.world = world;
     this.cars = [];
+    this.meta = { world };
     for (let i = 0; i < count; i++) this.spawn(i);
+    this.spawnMountainCars(world);
+  }
+
+  /** سيارات تعبر الطريق الجبلي والملتوي (مع إمكانية المرور داخل النفق) */
+  spawnMountainCars(world) {
+    const mr = world?.mountainRoad;
+    if (!mr || !mr.samples?.length) return;
+    const n = 4;
+    for (let k = 0; k < n; k++) {
+      const car = new Car(this.scene, {
+        color: COLORS[(k * 3) % COLORS.length],
+        type: TYPES[(k * 2) % TYPES.length],
+        isPlayer: false,
+      });
+      car.traffic = {
+        mountain: true,
+        idx: Math.floor((k + 0.5) / n * mr.samples.length),
+        dir: k % 2 === 0 ? 1 : -1,
+        cur: 9, cruise: 11 + k,
+        braking: false, signal: 0,
+        axis: 'x', line: 0, pos: 0, path: null, pathIdx: 0, pending: null, decided: -1, pause: 0, stuck: 0,
+      };
+      this.cars.push(car);
+    }
   }
 
   spawn(i) {
@@ -181,7 +206,10 @@ export class Traffic {
   }
 
   update(dt, player) {
-    for (const car of this.cars) this.updateCar(car, dt, player);
+    for (const car of this.cars) {
+      if (car.traffic.mountain) this.updateMountainCar(car, dt, player);
+      else this.updateCar(car, dt, player);
+    }
     // تصادم اللاعب مع سيارات المرور
     for (const car of this.cars) {
       const dx = player.x - car.x, dz = player.z - car.z;
@@ -206,17 +234,18 @@ export class Traffic {
     t.braking = false;
     let steerTarget = 0;
     const prevYaw = car.yaw;
+    const prevX = car.x, prevZ = car.z;
 
     if (t.path) {
       // ---- السير على مسار الانعطاف ----
       const p = t.path[t.pathIdx];
       const dx = p.x - car.x, dz = p.z - car.z;
       const d = Math.hypot(dx, dz);
-      t.braking = t.cur > 8.5;
-      t.cur += (6.5 - t.cur) * Math.min(1, dt * 2.5);
-      if (t.cur < 2.5) t.cur = 2.5;   // لا تتعطل داخل التقاطع
+      const target = 4.6;
+      t.braking = t.cur > target + 2.5;
+      t.cur += (target - t.cur) * Math.min(1, dt * 2.5);
       const step = t.cur * dt;
-      if (d <= step + 0.12) {
+      if (d <= step + 0.15) {
         t.pathIdx++;
         if (t.pathIdx >= t.path.length) {
           const n = t.pending;
@@ -228,7 +257,7 @@ export class Traffic {
       } else {
         car.x += (dx / d) * step;
         car.z += (dz / d) * step;
-        car.yaw = angleLerp(car.yaw, Math.atan2(dx, dz), Math.min(1, dt * 9));
+        car.yaw = angleLerp(car.yaw, p.yaw, Math.min(1, dt * 8));
       }
     } else {
       // ---- السير المستقيم على المسار ----
@@ -291,9 +320,9 @@ export class Traffic {
 
     if (Math.abs(car.x) > HALF + 30 || Math.abs(car.z) > HALF + 30) this.resetCar(car);
 
-    // زاوية توجيه العجلات نسبةً لمعدل الدوران
+    // زاوية توجيه العجلات: من معدل الدوران الفعلي
     const yawRate = (car.yaw - prevYaw) / Math.max(dt, 0.001);
-    steerTarget = clamp(yawRate / 1.7, -1, 1);
+    steerTarget = clamp(yawRate * 0.55, -1, 1);
 
     // مزامنة الشكل: دوران العجلات، الفرامل، الإشارات
     car.braking = t.braking;
@@ -303,6 +332,69 @@ export class Traffic {
     car.vx = Math.sin(car.yaw) * t.cur;
     car.vz = Math.cos(car.yaw) * t.cur;
     car.syncMesh(dt, 0, 0, t.cur, 0);
+  }
+
+  /** حركة سيارة على الطريق الجبلي الملتوي (ذهاباً وإياباً) */
+  updateMountainCar(car, dt, player) {
+    const t = car.traffic;
+    const mr = this.world?.mountainRoad;
+    if (!mr) return;
+    const S = mr.samples.length;
+    t.idx = Math.max(1, Math.min(S - 2, Number.isFinite(t.idx) ? t.idx : 1));
+    let desired = t.cruise;
+    t.braking = false;
+    // فرملة خلف سيارة جبلية أخرى قريبة في نفس الاتجاه
+    for (const o of this.cars) {
+      if (o === car || !o.traffic.mountain || o.traffic.dir !== t.dir) continue;
+      const gap = (o.traffic.idx - t.idx) * t.dir * (mr.length / S);
+      if (gap > 0 && gap < 20) { desired = Math.min(desired, gap < 7 ? 0 : (gap - 6) * 0.9); t.braking = true; }
+    }
+    // تفادي اللاعب
+    const pd = Math.hypot(player.x - car.x, player.z - car.z);
+    if (pd < 12) { desired = Math.min(desired, pd < 6 ? 0 : (pd - 5) * 1.1); t.braking = true; }
+    // إبطاء داخل النفق والمنعطفات الحادة
+    const cur = mr.drivePos(t.idx + t.dir * 3);
+    let turn = Math.abs(((cur.yaw - car.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    if (turn > 0.35) desired = Math.min(desired, 6.5);
+    const inTun = this.world.mountainRoad.tunnel &&
+      Math.abs(car.x - this.world.mountainRoad.tunnel.ax) < 9 &&
+      car.z > Math.min(this.world.mountainRoad.tunnel.az, this.world.mountainRoad.tunnel.bz) &&
+      car.z < Math.max(this.world.mountainRoad.tunnel.az, this.world.mountainRoad.tunnel.bz);
+    if (inTun) desired = Math.min(desired, 9);
+    t.cur += (desired - t.cur) * Math.min(1, dt * 1.6);
+    if (t.cur < 0.05) t.cur = 0;
+
+    // التقدّم على المسار
+    const spacing = mr.length / S;
+    let ds = (t.cur * dt / spacing) * t.dir;
+    t.idx += ds;
+    if (t.idx >= S - 2) { t.idx = S - 2; t.dir = -1; }
+    if (t.idx <= 1) { t.idx = 1; t.dir = 1; }
+
+    const pos = mr.drivePos(Math.round(t.idx));
+    car.x = pos.x; car.z = pos.z; car.y = pos.y;
+    const targetYaw = t.dir > 0 ? pos.yaw : pos.yaw + Math.PI;
+    car.yaw = angleLerp(car.yaw, targetYaw, Math.min(1, dt * 6));
+
+    car.braking = t.braking;
+    car.steer = clamp(((targetYaw - car.yaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) * 1.5, -1, 1);
+    car.speedKmh = Math.round(t.cur * 3.6);
+    car.vx = Math.sin(car.yaw) * t.cur;
+    car.vz = Math.cos(car.yaw) * t.cur;
+    car.syncMesh(dt, 0, 0, t.cur, 0, null);
+    if (pos.y > 0) car.mesh.position.y = pos.y;
+  }
+
+  /** إعادة كل السيارات إلى مواقع عشوائية (عند إعادة اللعبة) */
+  resetCars() {
+    for (const car of this.cars) {
+      if (car.traffic.mountain) {
+        const mr = this.world?.mountainRoad;
+        if (mr) car.traffic.idx = 2 + Math.random() * (mr.samples.length - 4);
+        continue;
+      }
+      this.resetCar(car);
+    }
   }
 
   resetCar(car) {

@@ -20,6 +20,7 @@
   <div id="topbar" class="hidden">
     <div class="brand">🚗 عالم القيادة</div>
     <div class="top-actions">
+      <button id="btn-sound" class="chip" title="الصوت">🔊</button>
       <button id="btn-time" class="chip" title="تبديل الوقت">☀️</button>
       <button id="btn-cam" class="chip" title="تبديل الكاميرا">🎥</button>
       <button id="btn-map" class="chip" title="الخريطة">🗺️</button>
@@ -33,6 +34,7 @@
       <div class="speed-num" id="speed">0</div>
       <div class="speed-unit">كم/س</div>
       <div class="gear" id="gear">N</div>
+      <div class="rpm-track"><div class="rpm-bar" id="rpm-bar"></div></div>
     </div>
     <div class="slip-ind" id="slip">انزلاق</div>
     <div class="stats-card">
@@ -52,6 +54,7 @@
       <button class="ctrl-btn steer" id="btn-left" aria-label="يسار">◀</button>
       <button class="ctrl-btn steer" id="btn-right" aria-label="يمين">▶</button>
     </div>
+    <div class="cam-hint">اسحب الشاشة لتحريك الكاميرا 👆</div>
     <div class="pedal-pad">
       <button class="ctrl-btn pedal hand" id="btn-hand" aria-label="فرامل يدوية">✋<span>يدوي</span></button>
       <button class="ctrl-btn pedal brake" id="btn-brake" aria-label="فرامل">▼<span>فرامل</span></button>
@@ -61,23 +64,33 @@
 
   <!-- شاشة البداية -->
   <div id="start-screen" class="overlay">
-    <div class="panel">
-      <div class="logo">🚗</div>
-      <h1>عالم القيادة</h1>
-      <p class="subtitle">مدينة مفتوحة — قُد بحرية، اكتشف الشوارع، واجمع نقاط التفتيش</p>
-      <div class="howto">
-        <div>◀ ▶ <span>التوجيه</span></div>
-        <div>▲ <span>بنزين</span></div>
-        <div>▼ <span>فرامل / رجوع</span></div>
-        <div>✋ <span>فرامل يدوية (انجراف)</span></div>
-        <div>🎥 <span>تبديل الكاميرا</span></div>
-        <div>☀️ <span>نهار / غروب / ليل</span></div>
-        <div>🗺️ <span>الخريطة الكاملة</span></div>
-        <div>🚦 <span>احترم الإشارات</span></div>
+    <div class="panel start-panel">
+      <div class="start-left">
+        <h1>🚗 عالم القيادة</h1>
+        <p class="subtitle">مدينة 60×60 — طرق ملتوية، جسر وقناة، نفق، تضاريس وجبال. اختر سيارتك ثم انطلق!</p>
+        <div class="picker-block">
+          <div class="picker-title">نوع السيارة: <span id="car-type-name">رياضية</span></div>
+          <div id="type-row" class="type-row"></div>
+        </div>
+        <div class="picker-block">
+          <div class="picker-title">اللون</div>
+          <div id="color-row" class="color-row"></div>
+        </div>
+        <div class="howto">
+          <div>◀ ▶ <span>التوجيه</span></div>
+          <div>▲ <span>بنزين</span></div>
+          <div>▼ <span>فرامل / رجوع</span></div>
+          <div>✋ <span>فرامل يدوية</span></div>
+          <div>👆 <span>سحب الشاشة = كاميرا</span></div>
+          <div>☀️ <span>نهار / غروب / ليل</span></div>
+        </div>
+        <button id="btn-start" class="primary-btn">ابدأ القيادة</button>
+        <div class="best">أفضل نتيجة: <span id="best">0</span> ⭐</div>
       </div>
-      <p class="hint">على الكمبيوتر: WASD أو الأسهم · Space فرامل يدوية · C كاميرا · M خريطة · T الوقت</p>
-      <button id="btn-start" class="primary-btn">ابدأ القيادة</button>
-      <div class="best">أفضل نتيجة: <span id="best">0</span> ⭐</div>
+      <div class="start-right">
+        <div id="car-preview"></div>
+        <div class="hint">على الكمبيوتر: WASD · Space فرامل يدوية · C كاميرا · M خريطة · T الوقت · N صوت</div>
+      </div>
     </div>
   </div>
 
@@ -85,7 +98,7 @@
   <div id="map-overlay" class="overlay hidden">
     <div class="panel map-panel">
       <h2>🗺️ خريطة المدينة</h2>
-      <canvas id="fullmap" width="420" height="420"></canvas>
+      <canvas id="fullmap" width="520" height="520"></canvas>
       <button id="btn-close-map" class="primary-btn">إغلاق</button>
     </div>
   </div>

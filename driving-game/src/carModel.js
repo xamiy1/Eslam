@@ -123,10 +123,12 @@ function buildWheel(radius = 0.44, width = 0.28, M) {
 
 const PRESETS = {
   sedan:  { w: 1.96, wheelR: 0.44, wheelBase: 1.42, roof: 1.56, hood: 1.02, spoiler: false },
-  sports: { w: 2.02, wheelR: 0.43, wheelBase: 1.45, roof: 1.34, hood: 0.90, spoiler: true },
-  suv:    { w: 2.10, wheelR: 0.52, wheelBase: 1.48, roof: 1.86, hood: 1.15, spoiler: false },
-  van:    { w: 2.06, wheelR: 0.48, wheelBase: 1.55, roof: 2.05, hood: 1.10, spoiler: false },
+  sports: { w: 2.02, wheelR: 0.43, wheelBase: 1.45, roof: 1.30, hood: 0.86, spoiler: true },
+  suv:    { w: 2.12, wheelR: 0.52, wheelBase: 1.48, roof: 1.88, hood: 1.16, spoiler: false },
+  van:    { w: 2.06, wheelR: 0.48, wheelBase: 1.55, roof: 2.08, hood: 1.10, spoiler: false },
+  pickup: { w: 2.08, wheelR: 0.50, wheelBase: 1.52, roof: 1.72, hood: 1.14, spoiler: false },
 };
+export const CAR_TYPES = ['sports', 'sedan', 'suv', 'van', 'pickup'];
 
 /**
  * بناء سيارة ثلاثية الأبعاد بتفاصيل واقعية
