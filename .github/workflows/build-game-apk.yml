@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-game-apk-${{ github.ref }}
@@ -80,6 +80,26 @@ jobs:
           path: OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: game-v${{ steps.ver.outputs.version }}
+          name: 🚗 عالم القيادة v${{ steps.ver.outputs.version }}
+          body: |
+            ## 🚗 عالم القيادة — لعبة قيادة سيارات عالم مفتوح
+
+            تطبيق مستقل تماماً عن تطبيق إسلام (اسم الحزمة `com.xamiy.openworlddriving`).
+
+            ### التثبيت على الهاتف
+            1. اضغط على ملف **OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk** أدناه لتحميله مباشرة.
+            2. فعّل «التثبيت من مصادر غير معروفة» إن طُلب منك.
+            3. افتح الملف وثبّته، ثم ابدأ القيادة!
+
+            المدينة مفتوحة، سيارات مرور، نقاط تفتيش، خريطة، 3 كاميرات، و3 أوقات لل يوم (نهار/غروب/ليل).
+          files: OpenWorldDriving-v${{ steps.ver.outputs.version }}-debug.apk
+          make_latest: false
+          allowUpdates: true
 
       - name: Upload Gradle logs (on failure)
         if: failure()
