@@ -139,7 +139,6 @@ function stopSplashAdhan() {
 let ringAudioEl = null;
 let ringMelodyTimer = null;
 let ringVibTimer = null;
-let ringStopTimer = null;
 function startRingMelodyLoop() {
   playAdhanMelody(11500);
   ringMelodyTimer = setInterval(() => { playAdhanMelody(11500); }, 11800);
@@ -171,12 +170,10 @@ function startForegroundRing(soundChoice, label, title) {
   if (!customOk) startRingMelodyLoop();
   try { vibrate([350, 150, 350, 150, 350]); } catch (e) {}
   ringVibTimer = setInterval(() => { try { vibrate([350, 150, 350]); } catch (e) {} }, 1600);
-  ringStopTimer = setTimeout(stopForegroundRing, 120000);
 }
 function stopForegroundRing(silent) {
   if (ringMelodyTimer) { clearInterval(ringMelodyTimer); ringMelodyTimer = null; }
   if (ringVibTimer) { clearInterval(ringVibTimer); ringVibTimer = null; }
-  if (ringStopTimer) { clearTimeout(ringStopTimer); ringStopTimer = null; }
   try { if (ringAudioEl) { ringAudioEl.pause(); ringAudioEl.removeAttribute('src'); ringAudioEl = null; } } catch (e) {}
   stopTone();
   try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
